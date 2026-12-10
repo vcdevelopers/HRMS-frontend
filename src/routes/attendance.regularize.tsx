@@ -583,35 +583,6 @@ function RegPage() {
             )}
           </div>
         </div>
-
-        {/* Quick Shift Time Preset Chips */}
-        <div className="flex flex-wrap items-center gap-1.5 text-xs">
-          <span className="text-xs font-semibold text-muted-foreground mr-1 flex items-center gap-1">
-            <Filter className="w-3.5 h-3.5" />
-            Time Presets:
-          </span>
-          {["09:30", "10:00", "18:30", "19:00"].map((preset) => (
-            <Button
-              key={preset}
-              variant={timeFilter === preset ? "default" : "outline"}
-              size="sm"
-              className="h-8 text-xs px-3 rounded-xl transition-all"
-              onClick={() => setTimeFilter(timeFilter === preset ? "" : preset)}
-            >
-              {preset}
-            </Button>
-          ))}
-          {timeFilter && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-8 text-xs px-2.5 text-muted-foreground hover:text-destructive"
-              onClick={() => setTimeFilter("")}
-            >
-              Reset
-            </Button>
-          )}
-        </div>
       </div>
 
       <DataTable

@@ -249,7 +249,7 @@ function UsersAndRolesTab() {
     setUserModalOpen(true);
   };
 
-  const handleSendEmails = async () => {
+  const handleSendEmails = async (deliveryMethod: "email" | "sms" = "email") => {
     if (selectedUsers.length === 0) return;
     try {
       setSendingEmails(true);
@@ -259,14 +259,15 @@ function UsersAndRolesTab() {
           "Content-Type": "application/json",
           Authorization: `Bearer ${localStorage.getItem("access_token")}`,
         },
-        body: JSON.stringify({ employee_ids: selectedUsers }),
+        body: JSON.stringify({ employee_ids: selectedUsers, delivery_method: deliveryMethod }),
       });
-      if (!res.ok) throw new Error("Failed to send emails");
+      if (!res.ok) throw new Error("Failed to send credentials");
       const data = await res.json();
-      toast.success(`Successfully sent ${data.sent_count} login emails!`);
+      const targetLabel = deliveryMethod === "sms" ? "phone (SMS)" : "email";
+      toast.success(`Successfully sent ${data.sent_count} login credentials via ${targetLabel}!`);
       setSelectedUsers([]);
     } catch (e: any) {
-      toast.error(e.message || "Failed to trigger emails.");
+      toast.error(e.message || "Failed to trigger credentials.");
     } finally {
       setSendingEmails(false);
     }
@@ -394,13 +395,23 @@ function UsersAndRolesTab() {
         {activeTab === "users" && (
           <div className="flex gap-2 items-center">
             {selectedUsers.length > 0 && (
-              <Button
-                onClick={handleSendEmails}
-                disabled={sendingEmails}
-                className="bg-blue-600 hover:bg-blue-700 text-white gap-2"
-              >
-                {sendingEmails ? "Sending..." : `Send Login Email (${selectedUsers.length})`}
-              </Button>
+              <>
+                <Button
+                  onClick={() => handleSendEmails("email")}
+                  disabled={sendingEmails}
+                  className="bg-blue-600 hover:bg-blue-700 text-white gap-2"
+                >
+                  {sendingEmails ? "Sending..." : `Send on Email (${selectedUsers.length})`}
+                </Button>
+                <Button
+                  onClick={() => handleSendEmails("sms")}
+                  disabled={sendingEmails}
+                  variant="outline"
+                  className="gap-2"
+                >
+                  {sendingEmails ? "Sending..." : `Send on Phone (${selectedUsers.length})`}
+                </Button>
+              </>
             )}
             <Button
               onClick={() => openUserModal(null)}

@@ -343,6 +343,7 @@ export const employeesApi = {
 
   // Exits
   getExits: async (): Promise<EmployeeExit[]> => apiCall("/exits/"),
+  getReportingPersons: async (): Promise<Employee[]> => apiCall("/exits/reporting-persons/"),
   createExit: async (data: any): Promise<EmployeeExit> => apiCall("/exits/", "POST", data),
   updateExit: async (id: string | number, data: any): Promise<EmployeeExit> => apiCall(`/exits/${id}/`, "PATCH", data),
   updateClearance: async (exitId: string | number, data: { department: string; cleared: boolean; remarks?: string }): Promise<EmployeeExit> =>
@@ -740,7 +741,7 @@ export const loansApi = {
     apiCall(`/payroll/loans/${loanId}/decide-relief/`, "POST", data),
   getCockpitSummary: async (): Promise<any> => apiCall("/payroll/loans/cockpit-summary/"),
   exportStatement: async (loanId: string | number): Promise<void> => {
-    const token = localStorage.getItem("token") || "";
+    const token = localStorage.getItem("access_token") || localStorage.getItem("token") || "";
     const res = await fetch(`${API_BASE_URL}/api/payroll/loans/${loanId}/export-statement/`, {
       headers: {
         Authorization: `Bearer ${token}`,

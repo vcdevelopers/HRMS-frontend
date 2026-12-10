@@ -476,22 +476,35 @@ function NotificationBell() {
                           >
                             View Employee Details →
                           </span>
-                          {(user?.is_superuser ||
-                            user?.permissions?.can_add_ctc === true) && (
-                            <span
-                              className="text-xs text-blue-600 font-medium cursor-pointer hover:underline"
-                              onClick={(e) => {
-                                e.preventDefault();
-                                navigate({
-                                  to: "/employees",
-                                  search: { edit: relatedEmployeeId, tab: "compensation" } as any,
-                                });
-                                markRead(n.id);
-                              }}
-                            >
-                              Add CTC Details →
-                            </span>
-                          )}
+                          {(() => {
+                            const isEmployeeCreated = /new employee|employee created|onboarded|added/i.test(
+                              `${n.title || ""} ${n.message || ""}`
+                            );
+                            const canAddComp = Boolean(
+                              user?.is_superuser ||
+                                (user as any)?.canAddCompensation ||
+                                (user as any)?.can_add_compensation ||
+                                (user as any)?.permissions?.canAddCompensation ||
+                                (user as any)?.permissions?.can_add_compensation ||
+                                (user as any)?.permissions?.canAddCtc ||
+                                user?.permissions?.can_add_ctc
+                            );
+                            return isEmployeeCreated && canAddComp ? (
+                              <span
+                                className="text-xs text-blue-600 font-medium cursor-pointer hover:underline"
+                                onClick={(e) => {
+                                  e.preventDefault();
+                                  navigate({
+                                    to: "/employees",
+                                    search: { edit: relatedEmployeeId, tab: "compensation" } as any,
+                                  });
+                                  markRead(n.id);
+                                }}
+                              >
+                                Add CTC Details →
+                              </span>
+                            ) : null;
+                          })()}
                         </div>
                       );
                     })()

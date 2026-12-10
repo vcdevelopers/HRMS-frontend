@@ -143,11 +143,16 @@ function EmployeesPage() {
   const searchParams = Route.useSearch();
   const { user } = useAuth();
   const isCeo = Boolean(
+    (user as any)?.canAddCompensation ||
+    (user as any)?.can_add_compensation ||
+    (user as any)?.permissions?.canAddCompensation ||
+    (user as any)?.permissions?.can_add_compensation ||
+    (user as any)?.permissions?.canAddCtc ||
+    (user as any)?.permissions?.can_add_ctc ||
+    (user as any)?.canViewConfidential ||
     user?.can_view_confidential ||
     user?.is_ceo ||
-    user?.is_superuser ||
-    user?.role === "super_admin" ||
-    user?.employee_id === "CEO001"
+    user?.is_superuser
   );
   const { canView, canCreate, canUpdate, canDelete } = usePermissions("Employees");
 
@@ -818,11 +823,16 @@ function EmployeeDialog({
 
   const { user } = useAuth();
   const canAddCTC = Boolean(
+    (user as any)?.canAddCompensation ||
+    (user as any)?.can_add_compensation ||
+    (user as any)?.permissions?.canAddCompensation ||
+    (user as any)?.permissions?.can_add_compensation ||
+    (user as any)?.permissions?.canAddCtc ||
+    (user as any)?.permissions?.can_add_ctc ||
+    (user as any)?.canViewConfidential ||
     user?.can_view_confidential ||
     user?.is_ceo ||
-    user?.is_superuser ||
-    user?.role === "super_admin" ||
-    user?.employee_id === "CEO001"
+    user?.is_superuser
   );
 
   const searchParams = Route.useSearch();

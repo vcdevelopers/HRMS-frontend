@@ -146,18 +146,6 @@ function AuthPage() {
             Multi-entity payroll, attendance with QR + face + GPS, compliance, and a one-click run —
             all in one elegant workspace.
           </p>
-          <div className="grid grid-cols-3 gap-3 max-w-md">
-            {[
-              ["3", "Entities"],
-              ["12K+", "Employees"],
-              ["1-click", "Payroll"],
-            ].map(([v, l]) => (
-              <div key={l} className="rounded-lg bg-sidebar-accent p-3">
-                <div className="text-xl font-semibold">{v}</div>
-                <div className="text-xs text-sidebar-foreground/60">{l}</div>
-              </div>
-            ))}
-          </div>
         </div>
         <div className="relative text-xs text-sidebar-foreground/50">
           © 2026 PeoplePulse — Prototype

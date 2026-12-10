@@ -125,7 +125,6 @@ function RunPage() {
     user?.is_ceo === true ||
     user?.is_superuser === true ||
     user?.role === "super_admin" ||
-    user?.employee_id === "CEO001" ||
     user?.permissions?.can_view_confidential_payroll === true ||
     user?.permissions?.can_view_confidential_payroll === "true" ||
     user?.permissions?.can_view_confidential_payroll === 1
@@ -1209,7 +1208,7 @@ function OneClickPanel({
                   </h4>
                   <Badge
                     variant={unverifiedEntities.length > 0 ? "outline" : "default"}
-                    className={`text-[10px] uppercase font-semibold ${
+                    className={`text-[10px] uppercase font-semibold whitespace-nowrap shrink-0 ${
                       unverifiedEntities.length > 0
                         ? "border-amber-500/50 text-amber-700 dark:text-amber-300"
                         : "bg-emerald-600 text-white"
@@ -1985,7 +1984,7 @@ function OneClickPanel({
                     </h4>
                     <Badge
                       variant={unverifiedEntities.length > 0 ? "outline" : "default"}
-                      className={`text-[10px] uppercase font-semibold ${
+                      className={`text-[10px] uppercase font-semibold whitespace-nowrap shrink-0 ${
                         unverifiedEntities.length > 0
                           ? "border-amber-500/50 text-amber-700 dark:text-amber-300"
                           : "bg-emerald-600 text-white"

@@ -59,7 +59,10 @@ function SeparationRequestPage() {
 
   const fetchRequests = async () => {
     try {
-      const [data, empsData] = await Promise.all([employeesApi.getExits(), employeesApi.getAll()]);
+      const [data, empsData] = await Promise.all([
+        employeesApi.getExits(),
+        employeesApi.getReportingPersons().catch(() => employeesApi.getAll()),
+      ]);
       setEmployees(empsData);
       setAllRequests(data);
 
@@ -348,17 +351,23 @@ function SeparationRequestPage() {
                   <SelectValue placeholder="Select reporting person to send request to" />
                 </SelectTrigger>
                 <SelectContent className="max-h-[300px]">
-                  {employees
-                    .filter((e) => String(e.id) !== selectedEmp)
-                    .map((emp) => {
-                      const name = `${emp.firstName || emp.first_name || ""} ${emp.lastName || emp.last_name || ""}`.trim() || emp.name || emp.code;
-                      const roleDesc = emp.designation_name || emp.role_name || emp.role || emp.code;
-                      return (
-                        <SelectItem key={emp.id} value={String(emp.id)}>
-                          {name} ({roleDesc})
-                        </SelectItem>
-                      );
-                    })}
+                  {employees.filter((e) => String(e.id) !== selectedEmp).length === 0 ? (
+                    <div className="px-3 py-2 text-xs text-muted-foreground">
+                      No reporting manager has been assigned to this user yet.
+                    </div>
+                  ) : (
+                    employees
+                      .filter((e) => String(e.id) !== selectedEmp)
+                      .map((emp) => {
+                        const name = `${emp.firstName || emp.first_name || ""} ${emp.lastName || emp.last_name || ""}`.trim() || emp.name || emp.code;
+                        const roleDesc = emp.designation_name || emp.designationName || emp.role_name || emp.role || emp.code;
+                        return (
+                          <SelectItem key={emp.id} value={String(emp.id)}>
+                            {name} ({roleDesc})
+                          </SelectItem>
+                        );
+                      })
+                  )}
                 </SelectContent>
               </Select>
               <p className="text-xs text-muted-foreground">

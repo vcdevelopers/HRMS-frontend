@@ -641,6 +641,61 @@ function SiteDialog({ open, onOpenChange, site, onSave, organizations, mode, loc
               </div>
             </div>
           </div>
+
+          <div className="pt-4 border-t space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <Label className="text-sm font-medium text-slate-800">WhatsApp OTP & Password</Label>
+                <p className="text-xs text-muted-foreground">
+                  When enabled, OTPs and passwords are sent via WhatsApp (Gupshup) instead of Email.
+                </p>
+              </div>
+              <Switch
+                disabled={mode === "view"}
+                checked={Boolean(form.enableWhatsappOtp ?? form.enable_whatsapp_otp)}
+                onCheckedChange={(c) =>
+                  setForm({ ...form, enableWhatsappOtp: c, enable_whatsapp_otp: c })
+                }
+              />
+            </div>
+
+            {Boolean(form.enableWhatsappOtp ?? form.enable_whatsapp_otp) && (
+              <div className="grid grid-cols-2 gap-4 pt-2">
+                <div className="space-y-2">
+                  <Label>Gupshup OTP Template Name / ID</Label>
+                  <Input
+                    name="gupshupOtpTemplate"
+                    placeholder="e.g. otp_template or template UUID"
+                    value={form.gupshupOtpTemplate ?? form.gupshup_otp_template ?? ""}
+                    onChange={(e) =>
+                      setForm({
+                        ...form,
+                        gupshupOtpTemplate: e.target.value,
+                        gupshup_otp_template: e.target.value,
+                      })
+                    }
+                    readOnly={mode === "view"}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>Gupshup Password Template Name / ID (Optional)</Label>
+                  <Input
+                    name="gupshupPasswordTemplate"
+                    placeholder="e.g. password_template or template UUID"
+                    value={form.gupshupPasswordTemplate ?? form.gupshup_password_template ?? ""}
+                    onChange={(e) =>
+                      setForm({
+                        ...form,
+                        gupshupPasswordTemplate: e.target.value,
+                        gupshup_password_template: e.target.value,
+                      })
+                    }
+                    readOnly={mode === "view"}
+                  />
+                </div>
+              </div>
+            )}
+          </div>
         </section>
 
         <section className="bg-white p-6 rounded-lg border shadow-sm space-y-6">

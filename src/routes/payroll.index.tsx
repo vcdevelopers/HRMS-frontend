@@ -41,7 +41,6 @@ function PayrollOverview() {
     (user?.is_ceo ||
      user?.role === "super_admin" ||
      user?.is_superuser === true ||
-     user?.employee_id === "CEO001" ||
      user?.permissions?.can_view_confidential_payroll === true ||
      user?.permissions?.can_view_confidential === true ||
      user?.permissions?.can_view_confidential_payroll === "true")

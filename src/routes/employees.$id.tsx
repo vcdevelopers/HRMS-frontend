@@ -228,8 +228,7 @@ function EmployeeDetail() {
     user?.can_view_confidential ||
     user?.is_ceo ||
     user?.is_superuser ||
-    user?.role === "super_admin" ||
-    user?.employee_id === "CEO001"
+    user?.role === "super_admin"
   );
   const canViewConfidential = isCeo || isOwnProfile;
   const canEditCTC = isCeo;
@@ -644,7 +643,15 @@ function EmployeeDetail() {
             icon={<Briefcase className="h-3.5 w-3.5 mr-1" />}
             label="Employment"
           />
-          {canViewConfidential && (
+          {Boolean(
+            user?.is_superuser ||
+              (user as any)?.canAddCompensation ||
+              (user as any)?.can_add_compensation ||
+              (user as any)?.permissions?.canAddCompensation ||
+              (user as any)?.permissions?.can_add_compensation ||
+              (user as any)?.permissions?.canAddCtc ||
+              (user as any)?.permissions?.can_add_ctc
+          ) && (
             <TabButton
               active={tab === "payroll"}
               onClick={() => setTab("payroll")}
@@ -759,33 +766,42 @@ function EmployeeDetail() {
                     <div className="space-y-2">
                       {Object.entries(log.changes || {}).map(([field, vals]: [string, any]) => {
                         const isPromotion = field === "designation" || field === "role";
+                        const label = field
+                          .replace(/([a-z])([A-Z])/g, "$1 $2")
+                          .replace(/_/g, " ");
+                        const formatVal = (v: any) => {
+                          if (v === null || v === undefined || v === "" || String(v).endsWith(".None")) {
+                            return "None";
+                          }
+                          return String(v).replace(/<Site:\s*([^>]+)>/g, "$1");
+                        };
                         return (
                           <div
                             key={field}
-                            className={`text-sm grid grid-cols-[140px_1fr] gap-2 items-center p-1.5 rounded ${
+                            className={`text-sm grid grid-cols-1 sm:grid-cols-[240px_1fr] gap-2 sm:gap-4 items-center p-2 rounded-md ${
                               isPromotion ? "bg-emerald-500/10 border border-emerald-500/20" : ""
                             }`}
                           >
-                            <span className="font-medium text-slate-700 capitalize flex items-center gap-1.5">
-                              {field.replace(/_/g, " ")}:
+                            <span className="font-medium text-slate-700 capitalize flex flex-wrap items-center gap-2 min-w-0">
+                              <span className="truncate" title={label}>{label}:</span>
                               {isPromotion && (
-                                <Badge className="text-[10px] h-4 px-1.5 bg-emerald-600 text-white font-normal">
+                                <Badge className="text-[10px] h-5 px-2 bg-emerald-600 text-white font-medium whitespace-nowrap shrink-0">
                                   Promotion / Role Change
                                 </Badge>
                               )}
                             </span>
                             {vals.old !== undefined || vals.new !== undefined ? (
-                              <span className="text-slate-600">
-                                <span className="line-through text-red-500 mr-2 font-medium">
-                                  {vals.old || "None"}
+                              <span className="text-slate-600 flex flex-wrap items-center gap-1.5 min-w-0 break-words">
+                                <span className="line-through text-red-500 font-medium">
+                                  {formatVal(vals.old)}
                                 </span>
-                                <ArrowLeft className="inline w-3 h-3 mx-1 text-slate-400 rotate-180" />
-                                <span className="text-emerald-700 dark:text-emerald-400 font-semibold ml-2">
-                                  {vals.new || "None"}
+                                <ArrowLeft className="inline w-3.5 h-3.5 mx-0.5 text-slate-400 rotate-180 shrink-0" />
+                                <span className="text-emerald-700 dark:text-emerald-400 font-semibold">
+                                  {formatVal(vals.new)}
                                 </span>
                               </span>
                             ) : (
-                              <span className="text-slate-600">{vals}</span>
+                              <span className="text-slate-600 break-words">{formatVal(vals)}</span>
                             )}
                           </div>
                         );
@@ -813,7 +829,16 @@ function EmployeeDetail() {
           </Card>
         )}
 
-        {tab === "payroll" && canViewConfidential && (
+        {tab === "payroll" &&
+          Boolean(
+            user?.is_superuser ||
+              (user as any)?.canAddCompensation ||
+              (user as any)?.can_add_compensation ||
+              (user as any)?.permissions?.canAddCompensation ||
+              (user as any)?.permissions?.can_add_compensation ||
+              (user as any)?.permissions?.canAddCtc ||
+              (user as any)?.permissions?.can_add_ctc
+          ) && (
           <div className="space-y-6">
             {/* Primary Compensation Card */}
             <Card className="p-6 space-y-5">

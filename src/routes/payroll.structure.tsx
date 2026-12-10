@@ -74,18 +74,37 @@ const generatePdf = async (element: HTMLElement, filename: string, download: boo
   const jspdfModule: any = await getJsPdf();
   const { jsPDF } = jspdfModule;
 
+  const captureWidth = element.scrollWidth || element.offsetWidth;
+  const captureHeight = element.scrollHeight || element.offsetHeight;
+
   const dataUrl = await htmlToImage.toJpeg(element, {
     quality: 0.98,
     pixelRatio: 2,
     backgroundColor: "#ffffff",
+    width: captureWidth,
+    height: captureHeight,
+    style: {
+      margin: "0",
+      maxWidth: "none",
+    },
   });
 
   const pdf = new jsPDF("p", "mm", "a4");
-  const pdfWidth = pdf.internal.pageSize.getWidth();
-  const pdfHeight = (element.offsetHeight * pdfWidth) / element.offsetWidth;
+  const pageWidth = pdf.internal.pageSize.getWidth();
+  const pageHeight = pdf.internal.pageSize.getHeight();
+  const margin = 8;
+  const maxW = pageWidth - margin * 2;
+  const maxH = pageHeight - margin * 2;
 
-  const margin = 10;
-  pdf.addImage(dataUrl, "JPEG", margin, margin, pdfWidth - margin * 2, pdfHeight - margin * 2);
+  let renderW = maxW;
+  let renderH = (captureHeight * renderW) / captureWidth;
+  if (renderH > maxH) {
+    renderH = maxH;
+    renderW = (captureWidth * renderH) / captureHeight;
+  }
+  const offsetX = (pageWidth - renderW) / 2;
+
+  pdf.addImage(dataUrl, "JPEG", offsetX, margin, renderW, renderH);
 
   if (download) {
     pdf.save(filename);
@@ -131,13 +150,13 @@ function StructurePage() {
   const [isLoadingEmp, setIsLoadingEmp] = useState(false);
 
   const isAdminOrSuper = Boolean(
-    user?.role === "admin" ||
-    user?.role === "org_admin" ||
-    user?.role === "super_admin" ||
     user?.is_superuser === true ||
     user?.is_ceo ||
     user?.can_view_confidential ||
-    user?.employee_id === "CEO001"
+    user?.permissions?.["Salary Structure"]?.edit ||
+    user?.permissions?.["Salary Structure"]?.create ||
+    user?.permissions?.Payroll?.edit ||
+    user?.permissions?.Payroll?.create
   );
 
   const [adminViewMode, setAdminViewMode] = useState<"builder" | "annexure">(
@@ -757,15 +776,11 @@ function StructurePage() {
                       <td className="p-2 font-medium border-r border-black">{item.name}</td>
                       <td className="p-2 text-slate-700 border-r border-black">
                         {item.calculation ||
-                          (item.name.toLowerCase().includes("basic")
-                            ? "60% of CTC"
-                            : item.name.toLowerCase().includes("hra")
-                              ? "30% of CTC"
-                              : item.name.toLowerCase().includes("lta")
-                                ? "5% of CTC"
-                                : item.name.toLowerCase().includes("convenience")
-                                  ? "5% of CTC"
-                                  : "Standard Component")}
+                          (item.formula
+                            ? String(item.formula)
+                            : monthlyCtcValue > 0
+                              ? `${Math.round((m / monthlyCtcValue) * 100)}% of CTC`
+                              : "Standard Component")}
                       </td>
                       <td className="p-2 text-right font-mono font-medium border-r border-black">
                         {fmtINR(m)}
@@ -985,12 +1000,12 @@ function StructurePage() {
         description="Define reusable salary templates with earnings, deductions and statutory components."
         actions={
           <div className="flex items-center gap-2">
-            <div className="flex items-center rounded-lg border border-border/80 p-0.5 bg-muted/40 mr-2">
+            <div className="inline-flex items-center rounded-lg border border-border bg-muted/40 p-1 gap-1">
               <Button
                 variant={adminViewMode === "builder" ? "default" : "ghost"}
                 size="sm"
                 onClick={() => setAdminViewMode("builder")}
-                className="text-xs h-8 px-3"
+                className="text-xs h-8 px-3.5 rounded-md font-medium transition-all"
               >
                 <Sliders className="h-3.5 w-3.5 mr-1.5" /> Structure Builder
               </Button>
@@ -998,13 +1013,13 @@ function StructurePage() {
                 variant={adminViewMode === "annexure" ? "default" : "ghost"}
                 size="sm"
                 onClick={() => setAdminViewMode("annexure")}
-                className="text-xs h-8 px-3"
+                className="text-xs h-8 px-3.5 rounded-md font-medium transition-all"
               >
                 <FileText className="h-3.5 w-3.5 mr-1.5" /> Annexure Preview & PDF
               </Button>
             </div>
 
-            {adminViewMode === "builder" ? (
+            {adminViewMode === "builder" && (
               <>
                 <Button variant="outline" onClick={handleDuplicate} disabled={!activeStruct}>
                   <Files className="h-4 w-4 mr-2" /> Duplicate
@@ -1013,13 +1028,6 @@ function StructurePage() {
                   <Plus className="h-4 w-4 mr-2" /> New Structure
                 </Button>
               </>
-            ) : (
-              <Button
-                onClick={handleDownloadPdf}
-                className="bg-primary text-primary-foreground text-xs h-9 font-medium shadow-sm"
-              >
-                <Download className="h-3.5 w-3.5 mr-1.5" /> Download Annexure (PDF)
-              </Button>
             )}
           </div>
         }

@@ -53,8 +53,7 @@ function Form16ManagementPage() {
     user?.can_view_confidential ||
     user?.is_ceo ||
     user?.is_superuser ||
-    user?.role === "super_admin" ||
-    user?.employee_id === "CEO001"
+    user?.role === "super_admin"
   );
 
   if (!isCeo) {

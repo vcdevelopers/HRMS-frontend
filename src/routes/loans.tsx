@@ -401,7 +401,6 @@ function LoansPage() {
   );
   const isCeo = Boolean(
     isSuperAdmin ||
-    user?.employee_id === "CEO001" ||
     user?.role === "org_admin" ||
     user?.role === "admin" ||
     user?.role === "site_admin" ||
@@ -1658,7 +1657,7 @@ function LoansPage() {
               key: "applied_strategy",
               header: "Approved Strategy & Notes",
               render: (r: any) => (
-                <div className="text-xs">
+                <div className="flex flex-col items-start gap-1 text-xs">
                   {r.appliedStrategy ? (
                     <Badge className="bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-300 font-normal">
                       {r.appliedStrategyDisplay || r.appliedStrategy}
@@ -1667,7 +1666,7 @@ function LoansPage() {
                     <span className="text-muted-foreground italic">Awaiting review</span>
                   )}
                   {r.decisionRemarks && (
-                    <p className="text-[11px] text-muted-foreground mt-0.5 line-clamp-1" title={r.decisionRemarks}>
+                    <p className="text-[11px] text-muted-foreground pl-0.5 line-clamp-1" title={r.decisionRemarks}>
                       {r.decisionRemarks}
                     </p>
                   )}
@@ -2417,7 +2416,7 @@ function LoansPage() {
                   value={advanceForm.employee}
                   onValueChange={(val) => setAdvanceForm({ ...advanceForm, employee: val })}
                 >
-                  <SelectTrigger className="h-9 text-xs">
+                  <SelectTrigger className="h-9 w-full min-w-0 text-xs [&>span]:truncate">
                     <SelectValue placeholder="Select Employee" />
                   </SelectTrigger>
                   <SelectContent className="max-h-60">
@@ -2524,7 +2523,7 @@ function LoansPage() {
                   value={disburseForm.disbursement_mode}
                   onValueChange={(val) => setDisburseForm({ ...disburseForm, disbursement_mode: val })}
                 >
-                  <SelectTrigger className="h-9 text-xs">
+                  <SelectTrigger className="h-9 w-full min-w-0 text-xs [&>span]:truncate">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -2666,7 +2665,7 @@ function LoansPage() {
       {/* EMPLOYEE EMI RELIEF REQUEST DIALOG */}
       {/* ───────────────────────────────────────────────────────────── */}
       <Dialog open={reliefModalOpen} onOpenChange={setReliefModalOpen}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="w-full max-w-lg overflow-hidden">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <HeartHandshake className="h-5 w-5 text-indigo-500" />
@@ -2678,7 +2677,7 @@ function LoansPage() {
           </DialogHeader>
 
           {targetLoanForRelief && (
-            <div className="space-y-4 py-2 text-xs">
+            <div className="space-y-4 py-2 text-xs min-w-0">
               <div className="p-3 bg-muted/40 rounded-lg border flex justify-between">
                 <div>
                   <span className="text-muted-foreground">Monthly EMI Amount:</span>
@@ -2696,7 +2695,7 @@ function LoansPage() {
                   value={reliefForm.preferred_strategy}
                   onValueChange={(val) => setReliefForm({ ...reliefForm, preferred_strategy: val })}
                 >
-                  <SelectTrigger className="h-9 text-xs">
+                  <SelectTrigger className="h-9 w-full min-w-0 text-xs [&>span]:truncate">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
