@@ -122,9 +122,8 @@ function SlipsPage() {
 
   const { user } = useAuth();
   const canViewConfidential = Boolean(
-    user?.can_view_confidential ??
-    (user?.is_ceo ||
-     user?.role === "super_admin" ||
+    (user as any)?.can_view_confidential ??
+    ((user as any)?.is_ceo ||
      user?.is_superuser === true ||
      user?.permissions?.can_view_confidential_payroll === true)
   );
@@ -848,12 +847,26 @@ function Payslip({ emp, period }: { emp: any; period: string }) {
 
           {/* Deductions Column */}
           <div>
-            {deductionsList.map((row, idx) => (
-              <div key={idx} className="grid grid-cols-[1fr_110px] px-3 py-1 min-h-[22px] items-center border-b border-slate-100 last:border-b-0">
-                <span className="truncate pr-2 font-normal text-slate-800">{row.name}</span>
-                <span className="text-right font-mono font-semibold tabular-nums text-slate-950 pr-1">{row.name && row.amount !== null ? fmt(row.amount) : ""}</span>
+            {deductionsList
+              .filter((r) => r.name)
+              .map((row, idx) => (
+                <div key={idx} className="grid grid-cols-[1fr_110px] px-3 py-1 min-h-[22px] items-center border-b border-slate-100 last:border-b-0">
+                  <span className="truncate pr-2 font-normal text-slate-800">{row.name}</span>
+                  <span className="text-right font-mono font-semibold tabular-nums text-slate-950 pr-1">{row.amount !== null ? fmt(row.amount) : ""}</span>
+                </div>
+              ))}
+            {!deductionsList.some((r) => (r.name || "").toLowerCase().includes("loan")) && (
+              <div className="grid grid-cols-[1fr_110px] px-3 py-1 min-h-[22px] items-center border-t border-slate-100">
+                <span className="truncate pr-2 font-normal text-slate-800">Loan Deductions</span>
+                <span className="text-right font-mono font-semibold tabular-nums text-slate-950 pr-1">{fmt(0)}</span>
               </div>
-            ))}
+            )}
+            <div className="grid grid-cols-[1fr_110px] px-3 py-1 min-h-[22px] items-center border-t border-slate-100">
+              <span className="truncate pr-2 font-normal text-slate-800">Prev. Employer TDS (Form 12B)</span>
+              <span className="text-right font-mono font-semibold tabular-nums text-slate-950 pr-1">
+                {fmt(Number(emp.previousEmployerTds ?? emp.previous_employer_tds ?? 0))}
+              </span>
+            </div>
           </div>
         </div>
 

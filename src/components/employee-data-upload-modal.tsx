@@ -96,8 +96,38 @@ export function EmployeeDataUploadModal({
     setIsValidating(true);
     try {
       const res = await employeesApi.validateImport(uploadedFile);
+      const normalizeRows = (rawRows: any[]) =>
+        (rawRows || []).map((r: any) => {
+          const d = r.parsedData || r.parsed_data || {};
+          const normalized = {
+            ...d,
+            first_name: d.first_name ?? d.firstName ?? "",
+            last_name: d.last_name ?? d.lastName ?? "",
+            entity_id: d.entity_id ?? d.entityId ?? "",
+            entity_name: d.entity_name ?? d.entityName ?? "",
+            department_id: d.department_id ?? d.departmentId ?? "",
+            department_name: d.department_name ?? d.departmentName ?? "",
+            designation_id: d.designation_id ?? d.designationId ?? "",
+            designation_name: d.designation_name ?? d.designationName ?? "",
+            site_id: d.site_id ?? d.siteId ?? "",
+            site_name: d.site_name ?? d.siteName ?? "",
+            branch_id: d.branch_id ?? d.branchId ?? "",
+            branch_name: d.branch_name ?? d.branchName ?? "",
+            date_of_joining: d.date_of_joining ?? d.dateOfJoining ?? "",
+            date_of_birth: d.date_of_birth ?? d.dateOfBirth ?? "",
+            worker_type: d.worker_type ?? d.workerType ?? "Salaried",
+            tds_applicable: d.tds_applicable ?? d.tdsApplicable ?? false,
+            tds_section: d.tds_section ?? d.tdsSection ?? "",
+            tds_rate: d.tds_rate ?? d.tdsRate ?? "",
+            pf_applicable: d.pf_applicable ?? d.pfApplicable ?? false,
+            bank_name: d.bank_name ?? d.bankName ?? "",
+            bank_account: d.bank_account ?? d.bankAccount ?? "",
+            ifsc_code: d.ifsc_code ?? d.ifscCode ?? "",
+          };
+          return { ...r, parsedData: normalized, parsed_data: normalized };
+        });
       setValidationResult(res);
-      setRows(res.rows || []);
+      setRows(normalizeRows(res.rows || []));
       if ((res.errorCount ?? res.error_count ?? 0) > 0) {
         toast.warning(
           `Validation complete: ${res.errorCount ?? res.error_count} record(s) contain missing mandatory fields or errors. Fill them below before uploading.`
@@ -148,8 +178,38 @@ export function EmployeeDataUploadModal({
     try {
       const payloadRows = currentRows.map((r) => r.parsedData || r.parsed_data || r);
       const res = await employeesApi.validateImport({ rows: payloadRows });
+      const normalizeRows = (rawRows: any[]) =>
+        (rawRows || []).map((r: any) => {
+          const d = r.parsedData || r.parsed_data || {};
+          const normalized = {
+            ...d,
+            first_name: d.first_name ?? d.firstName ?? "",
+            last_name: d.last_name ?? d.lastName ?? "",
+            entity_id: d.entity_id ?? d.entityId ?? "",
+            entity_name: d.entity_name ?? d.entityName ?? "",
+            department_id: d.department_id ?? d.departmentId ?? "",
+            department_name: d.department_name ?? d.departmentName ?? "",
+            designation_id: d.designation_id ?? d.designationId ?? "",
+            designation_name: d.designation_name ?? d.designationName ?? "",
+            site_id: d.site_id ?? d.siteId ?? "",
+            site_name: d.site_name ?? d.siteName ?? "",
+            branch_id: d.branch_id ?? d.branchId ?? "",
+            branch_name: d.branch_name ?? d.branchName ?? "",
+            date_of_joining: d.date_of_joining ?? d.dateOfJoining ?? "",
+            date_of_birth: d.date_of_birth ?? d.dateOfBirth ?? "",
+            worker_type: d.worker_type ?? d.workerType ?? "Salaried",
+            tds_applicable: d.tds_applicable ?? d.tdsApplicable ?? false,
+            tds_section: d.tds_section ?? d.tdsSection ?? "",
+            tds_rate: d.tds_rate ?? d.tdsRate ?? "",
+            pf_applicable: d.pf_applicable ?? d.pfApplicable ?? false,
+            bank_name: d.bank_name ?? d.bankName ?? "",
+            bank_account: d.bank_account ?? d.bankAccount ?? "",
+            ifsc_code: d.ifsc_code ?? d.ifscCode ?? "",
+          };
+          return { ...r, parsedData: normalized, parsed_data: normalized };
+        });
       setValidationResult(res);
-      setRows(res.rows || []);
+      setRows(normalizeRows(res.rows || []));
       const errCount = res.errorCount ?? res.error_count ?? 0;
       if (errCount === 0) {
         toast.success("All errors resolved! The upload is now unlocked.");

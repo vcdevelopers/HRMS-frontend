@@ -45,6 +45,9 @@ function ManageRequestsPage() {
   const [employees, setEmployees] = useState<Record<number, any>>({});
   const [loading, setLoading] = useState(false);
   const [statusFilter, setStatusFilter] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
+  const PAGE_SIZE = 10;
 
   // Clearance Modal State
   const [clearanceModalOpen, setClearanceModalOpen] = useState(false);
@@ -224,33 +227,85 @@ function ManageRequestsPage() {
 
       <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
         <div className="p-6">
-          <div className="flex items-center justify-between mb-6">
+          <div className="flex flex-wrap items-center justify-between mb-6 gap-3">
             <h2 className="text-lg font-bold text-slate-900">Exit Requests & Clearances</h2>
-            {statusFilter && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setStatusFilter(null)}
-                className="text-xs text-slate-500 hover:text-slate-900"
-              >
-                Clear filter
-              </Button>
-            )}
+            <div className="flex flex-wrap items-center gap-2">
+                <Input
+                  placeholder="Search name, code, reason..."
+                  value={searchQuery}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    setCurrentPage(1);
+                  }}
+                  className="h-8 w-56 text-xs"
+                />
+                <div className="inline-flex items-center rounded-lg border bg-muted/40 p-0.5 gap-0.5">
+                  {[
+                    { label: "All", val: null },
+                    { label: "Pending", val: "Pending" },
+                    { label: "Approved", val: "Approved" },
+                    { label: "Rejected", val: "Rejected" },
+                    { label: "Completed", val: "Completed" },
+                  ].map((opt) => (
+                    <Button
+                      key={opt.label}
+                      variant={statusFilter === opt.val ? "default" : "ghost"}
+                      size="sm"
+                      onClick={() => {
+                        setStatusFilter(opt.val);
+                        setCurrentPage(1);
+                      }}
+                      className="h-7 px-2.5 text-xs rounded-md"
+                    >
+                      {opt.label}
+                    </Button>
+                  ))}
+                </div>
+              </div>
           </div>
 
           <div className="space-y-4">
-            {requests.length === 0 ? (
-              <div className="text-center py-12">
-                <ShieldCheck className="w-12 h-12 text-slate-300 mx-auto mb-3" />
-                <h3 className="text-sm font-semibold text-slate-900">No separation requests found</h3>
-                <p className="text-xs text-slate-500 mt-1">
-                  {statusFilter ? `No ${statusFilter.toLowerCase()} requests currently.` : "Submitted separation requests will appear here for review."}
-                </p>
-              </div>
-            ) : (
-              requests
-                .filter(r => !statusFilter || r.status === statusFilter)
-                .map((req) => {
+            {(() => {
+              const q = searchQuery.trim().toLowerCase();
+              const filtered = requests.filter((r) => {
+                if (statusFilter && r.status !== statusFilter) return false;
+                if (!q) return true;
+                const emp = employees[r.employee] || {};
+                const fullName = emp.id
+                  ? `${emp.firstName || emp.first_name || ""} ${emp.lastName || emp.last_name || ""}`.trim()
+                  : r.employee_name || "";
+                const code = emp.code || emp.employeeCode || "";
+                const reason = r.reason || "";
+                return (
+                  fullName.toLowerCase().includes(q) ||
+                  code.toLowerCase().includes(q) ||
+                  reason.toLowerCase().includes(q)
+                );
+              });
+
+              const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+              const safePage = Math.min(currentPage, totalPages);
+              const paged = filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+
+              if (filtered.length === 0) {
+                return (
+                  <div className="text-center py-12">
+                    <ShieldCheck className="w-12 h-12 text-slate-300 mx-auto mb-3" />
+                    <h3 className="text-sm font-semibold text-slate-900">No separation requests found</h3>
+                    <p className="text-xs text-slate-500 mt-1">
+                      {q
+                        ? `No requests matching "${searchQuery}".`
+                        : statusFilter
+                          ? `No ${statusFilter.toLowerCase()} requests currently.`
+                          : "Submitted separation requests will appear here for review."}
+                    </p>
+                  </div>
+                );
+              }
+
+              return (
+                <>
+                  {paged.map((req) => {
                   const emp = employees[req.employee] || {};
                   const initials = `${(emp.firstName || emp.first_name || "E")[0] || ""}${(emp.lastName || emp.last_name || "")[0] || ""}`.toUpperCase() || "EMP";
                   const fullName = emp.id
@@ -275,17 +330,17 @@ function ManageRequestsPage() {
                           {/* Department Clearance Indicators */}
                           <div className="flex items-center gap-2 mt-2">
                             <span className="text-[10px] text-slate-400 font-semibold uppercase tracking-wider">Clearances:</span>
-                            <Badge variant="outline" className={cn("text-[10px] font-semibold px-1.5 py-0", req.manager_approved ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-amber-50 text-amber-700 border-amber-200")}>
-                              MGR: {req.manager_approved ? "Cleared" : "Pending"}
+                            <Badge variant="outline" className={cn("text-[10px] font-semibold px-1.5 py-0", (req.managerApproved ?? req.manager_approved) ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-amber-50 text-amber-700 border-amber-200")}>
+                              MGR: {(req.managerApproved ?? req.manager_approved) ? "Cleared" : "Pending"}
                             </Badge>
-                            <Badge variant="outline" className={cn("text-[10px] font-semibold px-1.5 py-0", req.it_cleared ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-amber-50 text-amber-700 border-amber-200")}>
-                              IT: {req.it_cleared ? "Cleared" : "Pending"}
+                            <Badge variant="outline" className={cn("text-[10px] font-semibold px-1.5 py-0", (req.itCleared ?? req.it_cleared) ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-amber-50 text-amber-700 border-amber-200")}>
+                              IT: {(req.itCleared ?? req.it_cleared) ? "Cleared" : "Pending"}
                             </Badge>
-                            <Badge variant="outline" className={cn("text-[10px] font-semibold px-1.5 py-0", req.finance_cleared ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-amber-50 text-amber-700 border-amber-200")}>
-                              FIN: {req.finance_cleared ? "Cleared" : "Pending"}
+                            <Badge variant="outline" className={cn("text-[10px] font-semibold px-1.5 py-0", (req.financeCleared ?? req.finance_cleared) ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-amber-50 text-amber-700 border-amber-200")}>
+                              FIN: {(req.financeCleared ?? req.finance_cleared) ? "Cleared" : "Pending"}
                             </Badge>
-                            <Badge variant="outline" className={cn("text-[10px] font-semibold px-1.5 py-0", req.hr_cleared ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-amber-50 text-amber-700 border-amber-200")}>
-                              HR: {req.hr_cleared ? "Cleared" : "Pending"}
+                            <Badge variant="outline" className={cn("text-[10px] font-semibold px-1.5 py-0", (req.hrCleared ?? req.hr_cleared) ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-amber-50 text-amber-700 border-amber-200")}>
+                              HR: {(req.hrCleared ?? req.hr_cleared) ? "Cleared" : "Pending"}
                             </Badge>
                           </div>
                         </div>
@@ -352,8 +407,38 @@ function ManageRequestsPage() {
                       </div>
                     </div>
                   );
-                })
-            )}
+                })}
+                  <div className="flex items-center justify-between pt-3 border-t text-xs text-slate-500">
+                    <span>
+                      Showing {(safePage - 1) * PAGE_SIZE + 1}–{Math.min(safePage * PAGE_SIZE, filtered.length)} of {filtered.length} records
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-7 px-2.5 text-xs"
+                        disabled={safePage <= 1}
+                        onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                      >
+                        Prev
+                      </Button>
+                      <span className="font-medium text-slate-700">
+                        Page {safePage} / {totalPages}
+                      </span>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-7 px-2.5 text-xs"
+                        disabled={safePage >= totalPages}
+                        onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                      >
+                        Next
+                      </Button>
+                    </div>
+                  </div>
+                </>
+              );
+            })()}
           </div>
         </div>
       </div>

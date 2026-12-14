@@ -7,7 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Button } from "@/components/ui/button";
-import { CalendarCheck2, CalendarX2, Clock, Timer, Loader2, Check, ChevronsUpDown } from "lucide-react";
+import { CalendarCheck2, CalendarX2, CalendarDays, Clock, Timer, Loader2, Check, ChevronsUpDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { attendanceApi } from "@/api";
 
@@ -72,6 +72,7 @@ export function EmployeeAttendanceReport({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [activeFilter, setActiveFilter] = useState<'All' | 'Present' | 'Absent' | 'Late' | 'Overtime'>('All');
+  const [showCalendar, setShowCalendar] = useState(false);
 
   useEffect(() => {
     if (initialEmployeeId && open) {
@@ -206,6 +207,16 @@ export function EmployeeAttendanceReport({
                 </SelectContent>
               </Select>
             </div>
+            <Button
+              type="button"
+              variant={showCalendar ? "default" : "outline"}
+              size="icon"
+              onClick={() => setShowCalendar((v) => !v)}
+              title="Toggle Monthly Attendance Calendar"
+              className="shrink-0"
+            >
+              <CalendarDays className="h-4 w-4" />
+            </Button>
           </div>
         </div>
 
@@ -221,6 +232,110 @@ export function EmployeeAttendanceReport({
             </div>
           ) : data ? (
              <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500 pb-10">
+              {showCalendar && (() => {
+                const yr = Number(year);
+                const mo = Number(month);
+                const daysInMonth = new Date(yr, mo, 0).getDate();
+                const firstDayOfWeek = new Date(yr, mo - 1, 1).getDay();
+                const selectedEmp = employees.find((emp: any) => String(emp.id) === String(employeeId));
+                const isSatWorking = Boolean(
+                  selectedEmp?.site_is_saturday_working ??
+                  selectedEmp?.is_saturday_working ??
+                  data?.is_saturday_working ??
+                  data?.isSaturdayWorking
+                );
+                const isSunWorking = Boolean(
+                  selectedEmp?.site_is_sunday_working ??
+                  selectedEmp?.is_sunday_working ??
+                  data?.is_sunday_working ??
+                  data?.isSundayWorking
+                );
+                const logsByDate: Record<string, any> = {};
+                (data.logs || data.records || []).forEach((log: any) => {
+                  const dStr = (log.attendance_date || log.attendanceDate || log.date || "").slice(0, 10);
+                  if (dStr) logsByDate[dStr] = log;
+                });
+
+                return (
+                  <Card className="p-4 border shadow-sm">
+                    <div className="flex items-center justify-between mb-3">
+                      <h4 className="text-sm font-semibold flex items-center gap-2">
+                        <CalendarDays className="h-4 w-4 text-primary" />
+                        Monthly Attendance Calendar
+                      </h4>
+                      <div className="flex items-center gap-3 text-xs">
+                        <span className="font-semibold text-emerald-700">P = Present</span>
+                        <span className="font-semibold text-red-600">A = Absent</span>
+                        <span className="text-muted-foreground">- = Week Off</span>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-7 gap-1.5 text-center text-xs">
+                      {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => (
+                        <div key={d} className="font-semibold text-muted-foreground py-1">
+                          {d}
+                        </div>
+                      ))}
+                      {Array.from({ length: firstDayOfWeek }).map((_, idx) => (
+                        <div key={`empty-${idx}`} className="h-12 rounded-md bg-muted/20" />
+                      ))}
+                      {Array.from({ length: daysInMonth }).map((_, idx) => {
+                        const day = idx + 1;
+                        const dateKey = `${yr}-${String(mo).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+                        const dow = new Date(yr, mo - 1, day).getDay();
+                        const log = logsByDate[dateKey];
+                        const status = log?.attendance_status || log?.attendanceStatus || log?.status;
+
+                        let mark = "A";
+                        let cls = "text-red-700 bg-red-50 border-red-200";
+
+                        if ((dow === 0 && !isSunWorking) || (dow === 6 && !isSatWorking)) {
+                          mark = "-";
+                          cls = "text-muted-foreground bg-muted/30 border-border/50";
+                        } else if (status === "Present" || status === "Late" || status === "Half Day") {
+                          mark = "P";
+                          cls = "text-emerald-700 bg-emerald-50 border-emerald-200";
+                        } else if (status === "Absent") {
+                          mark = "A";
+                          cls = "text-red-700 bg-red-50 border-red-200";
+                        }
+
+                        const rawIn = log?.first_check_in || log?.firstCheckIn || log?.check_in;
+                        const rawOut = log?.last_check_out || log?.lastCheckOut || log?.check_out;
+                        const fmtT = (t: string | null | undefined) =>
+                          t
+                            ? new Date(t).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })
+                            : "—";
+                        const tooltipText =
+                          mark === "-"
+                            ? `${dateKey}: Week Off`
+                            : log
+                              ? `${dateKey} (${mark}) — In: ${fmtT(rawIn)} | Out: ${fmtT(rawOut)}`
+                              : `${dateKey}: Absent (No punches)`;
+
+                        return (
+                          <div
+                            key={dateKey}
+                            title={tooltipText}
+                            className={cn(
+                              "group relative h-12 rounded-md border flex flex-col items-center justify-center cursor-default transition-all hover:shadow-sm",
+                              cls
+                            )}
+                          >
+                            <span className="text-[10px] opacity-70 leading-none">{day}</span>
+                            <span className="text-sm font-bold leading-tight mt-0.5">{mark}</span>
+                            {log && mark !== "-" && (
+                              <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 z-50 whitespace-nowrap rounded-md bg-slate-900 text-white px-2.5 py-1.5 text-[11px] shadow-lg">
+                                <div className="font-semibold">{dateKey}</div>
+                                <div>In: {fmtT(rawIn)} • Out: {fmtT(rawOut)}</div>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </Card>
+                );
+              })()}
               {/* Summary Statistics */}
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
                 <Card 

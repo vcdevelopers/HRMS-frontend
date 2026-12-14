@@ -149,14 +149,15 @@ function StructurePage() {
   const [empProfile, setEmpProfile] = useState<any>(null);
   const [isLoadingEmp, setIsLoadingEmp] = useState(false);
 
+  const u = user as any;
   const isAdminOrSuper = Boolean(
-    user?.is_superuser === true ||
-    user?.is_ceo ||
-    user?.can_view_confidential ||
-    user?.permissions?.["Salary Structure"]?.edit ||
-    user?.permissions?.["Salary Structure"]?.create ||
-    user?.permissions?.Payroll?.edit ||
-    user?.permissions?.Payroll?.create
+    u?.is_superuser === true ||
+    u?.can_view_confidential ||
+    u?.canViewConfidential ||
+    u?.permissions?.["Salary Structure"]?.edit ||
+    u?.permissions?.["Salary Structure"]?.create ||
+    u?.permissions?.Payroll?.edit ||
+    u?.permissions?.Payroll?.create
   );
 
   const [adminViewMode, setAdminViewMode] = useState<"builder" | "annexure">(
@@ -165,7 +166,7 @@ function StructurePage() {
 
   // Fetch logged in employee details if available
   useEffect(() => {
-    const empId = user?.employeePk || (user as any)?.employee_pk || user?.id;
+    const empId = u?.employeePk || u?.employee_pk || user?.id;
     if (empId) {
       setIsLoadingEmp(true);
       employeesApi
@@ -205,7 +206,7 @@ function StructurePage() {
           tds_section: empProfile?.tdsSection ?? (empProfile as any)?.tds_section,
           pan: empProfile?.pan,
           employee_id: empProfile?.id,
-        });
+        } as any);
         if (active) setBreakupData(res);
       } catch (err) {
         // Fallback gracefully
@@ -217,7 +218,7 @@ function StructurePage() {
     return () => {
       active = false;
     };
-  }, [activeId, ctc, taxRegime, comps, empProfile]);
+  }, [activeId, ctc, taxRegime, comps, empProfile, adminViewMode]);
 
   // Force real-time fetch to avoid stale router state
   useEffect(() => {
@@ -503,7 +504,7 @@ function StructurePage() {
   const renderAnnexureView = () => {
     const empName = empProfile
       ? `${empProfile.firstName || ""} ${empProfile.lastName || ""}`.trim()
-      : `${user?.first_name || ""} ${user?.last_name || ""}`.trim() || user?.username || "Employee";
+      : `${u?.first_name || ""} ${u?.last_name || ""}`.trim() || user?.username || "Employee";
     const empCode = empProfile?.code || (user as any)?.employee_id || "N/A";
     const designation = empProfile?.designationName || (user as any)?.designation || "Staff Member";
     const department = empProfile?.departmentName || (user as any)?.department || "General";
@@ -1558,78 +1559,89 @@ function StructurePage() {
                   Quick Statutory / TDS Presets
                 </Label>
                 <div className="flex flex-wrap gap-2 pt-1">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="text-xs h-7"
-                    onClick={() => {
-                      setForm({
-                        ...form,
-                        name: "TDS u/s 194J (Professional Fees 10%)",
-                        calc: "% of CTC",
-                        value: 10,
-                        is_statutory: true,
-                        prorate: false,
-                      });
-                    }}
-                  >
-                    194J Professional (10%)
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="text-xs h-7"
-                    onClick={() => {
-                      setForm({
-                        ...form,
-                        name: "TDS u/s 194J (Technical 2%)",
-                        calc: "% of CTC",
-                        value: 2,
-                        is_statutory: true,
-                        prorate: false,
-                      });
-                    }}
-                  >
-                    194J Technical (2%)
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="text-xs h-7"
-                    onClick={() => {
-                      setForm({
-                        ...form,
-                        name: "TDS u/s 194C (Contractor 1%)",
-                        calc: "% of CTC",
-                        value: 1,
-                        is_statutory: true,
-                        prorate: false,
-                      });
-                    }}
-                  >
-                    194C Contractor (1%)
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="text-xs h-7"
-                    onClick={() => {
-                      setForm({
-                        ...form,
-                        name: "Income Tax (TDS - Salaried Slabs)",
-                        calc: "Formula",
-                        formula: "calculate_tds()",
-                        is_statutory: true,
-                        prorate: false,
-                      });
-                    }}
-                  >
-                    TDS Salaried (192)
-                  </Button>
+                  {[
+                    {
+                      key: "194j_prof",
+                      label: "194J Professional (10%)",
+                      appliesTo: "Freelancers, Consultants, Doctors, Lawyers, CAs & Advisors",
+                      logic: "Flat 10% of monthly payout (no tax slabs, no regime, no Form 12B).",
+                      apply: () =>
+                        setForm({
+                          ...form,
+                          name: "TDS u/s 194J (Professional Fees 10%)",
+                          calc: "% of CTC",
+                          value: 10,
+                          is_statutory: true,
+                          prorate: false,
+                        }),
+                    },
+                    {
+                      key: "194j_tech",
+                      label: "194J Technical (2%)",
+                      appliesTo: "Technical Consultants, IT & Engineering Contractors",
+                      logic: "Flat 2% of monthly payout (no tax slabs, no regime, no Form 12B).",
+                      apply: () =>
+                        setForm({
+                          ...form,
+                          name: "TDS u/s 194J (Technical 2%)",
+                          calc: "% of CTC",
+                          value: 2,
+                          is_statutory: true,
+                          prorate: false,
+                        }),
+                    },
+                    {
+                      key: "194c",
+                      label: "194C Contractor (1%)",
+                      appliesTo: "Individual / HUF Contractors (vendors, drivers, maintenance)",
+                      logic: "Flat 1% of monthly payout (no tax slabs, no regime, no Form 12B).",
+                      apply: () =>
+                        setForm({
+                          ...form,
+                          name: "TDS u/s 194C (Contractor 1%)",
+                          calc: "% of CTC",
+                          value: 1,
+                          is_statutory: true,
+                          prorate: false,
+                        }),
+                    },
+                    {
+                      key: "192",
+                      label: "TDS Salaried (192)",
+                      appliesTo: "Full-time / Regular Salaried Employees",
+                      logic:
+                        "Annualized slab-based tax (New/Old Regime) minus Standard Deduction (₹75k/₹50k), investments & Previous Employer TDS (Form 12B), divided by remaining months in FY.",
+                      apply: () =>
+                        setForm({
+                          ...form,
+                          name: "Income Tax (TDS - Salaried Slabs)",
+                          calc: "Formula",
+                          formula: "calculate_tds()",
+                          is_statutory: true,
+                          prorate: false,
+                        }),
+                    },
+                  ].map((preset) => (
+                    <div key={preset.key} className="inline-flex items-center rounded-md border bg-background">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="text-xs h-7 px-2.5 rounded-r-none"
+                        onClick={preset.apply}
+                      >
+                        {preset.label}
+                      </Button>
+                      <button
+                        type="button"
+                        title={`Who it applies to: ${preset.appliesTo}\nLogic: ${preset.logic}`}
+                        onClick={() => toast.info(`${preset.label} — ${preset.appliesTo}: ${preset.logic}`)}
+                        className="h-7 px-1.5 border-l text-muted-foreground hover:text-primary hover:bg-muted/50 rounded-r-md flex items-center"
+                      >
+                        <Eye className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  ))}
                 </div>
               </div>
             )}

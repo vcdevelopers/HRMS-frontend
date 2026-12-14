@@ -665,6 +665,12 @@ export const leavesApi = {
 };
 
 export const payrollApi = {
+  getPreviousEmployerIncome: async (employeeId: number | string): Promise<any[]> =>
+    apiCall(`/payroll/previous-employer-income/?employee=${employeeId}`),
+  savePreviousEmployerIncome: async (data: any): Promise<any> =>
+    data.id
+      ? apiCall(`/payroll/previous-employer-income/${data.id}/`, "PATCH", data)
+      : apiCall("/payroll/previous-employer-income/", "POST", data),
   getRuns: async (): Promise<any[]> => apiCall("/payroll/runs/"),
   getRunDetails: async (id: number): Promise<any> => apiCall(`/payroll/runs/${id}/details/`),
   createRun: async (data: any): Promise<any> => apiCall("/payroll/runs/", "POST", data),

@@ -26,7 +26,7 @@ import { PageHeader } from "@/components/page-header";
 import { DataTable } from "@/components/data-table";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   Dialog,
   DialogContent,
@@ -54,6 +54,7 @@ import {
 } from "@/components/ui/command";
 import {
   employeesApi,
+  getMediaUrl,
   departmentsApi,
   designationsApi,
   branchesApi,
@@ -150,8 +151,8 @@ function EmployeesPage() {
     (user as any)?.permissions?.canAddCtc ||
     (user as any)?.permissions?.can_add_ctc ||
     (user as any)?.canViewConfidential ||
-    user?.can_view_confidential ||
-    user?.is_ceo ||
+    (user as any)?.can_view_confidential ||
+    (user as any)?.is_ceo ||
     user?.is_superuser
   );
   const { canView, canCreate, canUpdate, canDelete } = usePermissions("Employees");
@@ -336,10 +337,6 @@ function EmployeesPage() {
         description="Complete employee directory across all entities"
         actions={
           <div className="flex gap-2 pointer-events-auto">
-            <Button onClick={() => employeesApi.downloadTemplate()} variant="outline" className="bg-white">
-              <Download className="h-4 w-4 mr-1" />
-              Download Template
-            </Button>
             {canCreate && (
               <Button onClick={() => setBulkUploadOpen(true)} variant="outline">
                 <UserPlus className="h-4 w-4 mr-1" />
@@ -449,7 +446,14 @@ function EmployeesPage() {
                     params={{ id: String(r.id) }}
                     className="flex items-center gap-3 group"
                   >
-                    <Avatar className="h-8 w-8">
+                    <Avatar className="h-8 w-8 shrink-0">
+                      {(r.photo || (r as any).avatar) && (
+                        <AvatarImage
+                          src={getMediaUrl(r.photo || (r as any).avatar)}
+                          alt={`${fName} ${lName}`.trim()}
+                          className="object-cover"
+                        />
+                      )}
                       <AvatarFallback className="text-xs bg-primary/10 text-primary">
                         {fName?.[0] || ""}
                         {lName?.[0] || ""}
@@ -818,6 +822,48 @@ function EmployeeDialog({
   const [tab, setTab] = useState("personal");
   const [showEstimator, setShowEstimator] = useState(false);
   const [pendingDocs, setPendingDocs] = useState<{ file: File; type: string }[]>([]);
+  const [prevEmpForm, setPrevEmpForm] = useState<any>({
+    has_previous_income: false,
+    previous_employer_name: "",
+    previous_gross_salary: "",
+    previous_pt_deducted: "",
+    previous_pf_deducted: "",
+    tds_paid_previously: false,
+    previous_tds_amount: "",
+  });
+
+  useEffect(() => {
+    if (open && employee?.id) {
+      payrollApi
+        .getPreviousEmployerIncome(employee.id)
+        .then((rows) => {
+          if (Array.isArray(rows) && rows.length > 0) {
+            const r = rows[0];
+            setPrevEmpForm({
+              id: r.id,
+              has_previous_income: Boolean(r.hasPreviousIncome ?? r.has_previous_income),
+              previous_employer_name: r.previousEmployerName ?? r.previous_employer_name ?? "",
+              previous_gross_salary: r.previousGrossSalary ?? r.previous_gross_salary ?? "",
+              previous_pt_deducted: r.previousPtDeducted ?? r.previous_pt_deducted ?? "",
+              previous_pf_deducted: r.previousPfDeducted ?? r.previous_pf_deducted ?? "",
+              tds_paid_previously: Boolean(r.tdsPaidPreviously ?? r.tds_paid_previously),
+              previous_tds_amount: r.previousTdsAmount ?? r.previous_tds_amount ?? "",
+            });
+          } else {
+            setPrevEmpForm({
+              has_previous_income: false,
+              previous_employer_name: "",
+              previous_gross_salary: "",
+              previous_pt_deducted: "",
+              previous_pf_deducted: "",
+              tds_paid_previously: false,
+              previous_tds_amount: "",
+            });
+          }
+        })
+        .catch(() => {});
+    }
+  }, [open, employee?.id]);
   const [uploadDocType, setUploadDocType] = useState("Offer Letter");
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -830,8 +876,8 @@ function EmployeeDialog({
     (user as any)?.permissions?.canAddCtc ||
     (user as any)?.permissions?.can_add_ctc ||
     (user as any)?.canViewConfidential ||
-    user?.can_view_confidential ||
-    user?.is_ceo ||
+    (user as any)?.can_view_confidential ||
+    (user as any)?.is_ceo ||
     user?.is_superuser
   );
 
@@ -1638,6 +1684,121 @@ function EmployeeDialog({
                         onChange={(e) => setForm({ ...form, bankAccount: e.target.value })}
                       />
                     </Field>
+
+                    {employee?.id && (
+                      <div className="sm:col-span-2 pt-4 mt-2 border-t space-y-3">
+                        <div className="flex items-center justify-between">
+                          <div>
+                            <h4 className="text-sm font-semibold">Previous Employer & Tax (Form 12B)</h4>
+                            <p className="text-xs text-muted-foreground">
+                              Declare previous employer salary and TDS already deducted in this FY. Click <strong>Save Form 12B</strong> to save these details.
+                            </p>
+                          </div>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={async () => {
+                              try {
+                                const saved = await payrollApi.savePreviousEmployerIncome({
+                                  ...prevEmpForm,
+                                  employee: employee.id,
+                                });
+                                setPrevEmpForm((p: any) => ({ ...p, ...saved }));
+                                toast.success("Previous employer tax details saved.");
+                              } catch (err: any) {
+                                toast.error(err.message || "Failed to save previous employer details.");
+                              }
+                            }}
+                          >
+                            Save Form 12B
+                          </Button>
+                        </div>
+
+                        <div className="flex items-center justify-between p-2.5 rounded-md border bg-muted/20">
+                          <span className="text-xs font-medium">
+                            Did the employee have income from a previous employer in this Financial Year?
+                          </span>
+                          <input
+                            type="checkbox"
+                            checked={Boolean(prevEmpForm.has_previous_income)}
+                            onChange={(ev) =>
+                              setPrevEmpForm({ ...prevEmpForm, has_previous_income: ev.target.checked })
+                            }
+                            className="h-4 w-4 accent-primary"
+                          />
+                        </div>
+
+                        {prevEmpForm.has_previous_income && (
+                          <div className="grid sm:grid-cols-2 gap-3 p-3 rounded-md border bg-muted/10">
+                            <Field label="Previous Employer Name">
+                              <Input
+                                placeholder="e.g. ABC Tech Pvt Ltd"
+                                value={prevEmpForm.previous_employer_name || ""}
+                                onChange={(ev) =>
+                                  setPrevEmpForm({ ...prevEmpForm, previous_employer_name: ev.target.value })
+                                }
+                              />
+                            </Field>
+                            <Field label="Previous Gross Salary (₹)">
+                              <Input
+                                type="number"
+                                placeholder="e.g. 1100000"
+                                value={prevEmpForm.previous_gross_salary || ""}
+                                onChange={(ev) =>
+                                  setPrevEmpForm({ ...prevEmpForm, previous_gross_salary: ev.target.value })
+                                }
+                              />
+                            </Field>
+                            <Field label="Previous PT Deducted (₹)">
+                              <Input
+                                type="number"
+                                placeholder="0"
+                                value={prevEmpForm.previous_pt_deducted || ""}
+                                onChange={(ev) =>
+                                  setPrevEmpForm({ ...prevEmpForm, previous_pt_deducted: ev.target.value })
+                                }
+                              />
+                            </Field>
+                            <Field label="Previous PF Deducted (₹)">
+                              <Input
+                                type="number"
+                                placeholder="0"
+                                value={prevEmpForm.previous_pf_deducted || ""}
+                                onChange={(ev) =>
+                                  setPrevEmpForm({ ...prevEmpForm, previous_pf_deducted: ev.target.value })
+                                }
+                              />
+                            </Field>
+                            <div className="sm:col-span-2 flex items-center justify-between p-2.5 rounded-md border bg-background">
+                              <span className="text-xs font-medium">
+                                Was TDS / Income Tax already deducted by the previous employer?
+                              </span>
+                              <input
+                                type="checkbox"
+                                checked={Boolean(prevEmpForm.tds_paid_previously)}
+                                onChange={(ev) =>
+                                  setPrevEmpForm({ ...prevEmpForm, tds_paid_previously: ev.target.checked })
+                                }
+                                className="h-4 w-4 accent-primary"
+                              />
+                            </div>
+                            {prevEmpForm.tds_paid_previously && (
+                              <Field label="Previous TDS Paid Amount (₹)">
+                                <Input
+                                  type="number"
+                                  placeholder="e.g. 85000"
+                                  value={prevEmpForm.previous_tds_amount || ""}
+                                  onChange={(ev) =>
+                                    setPrevEmpForm({ ...prevEmpForm, previous_tds_amount: ev.target.value })
+                                  }
+                                />
+                              </Field>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>
