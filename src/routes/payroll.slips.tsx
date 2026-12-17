@@ -536,9 +536,11 @@ function Payslip({ emp, period }: { emp: any; period: string }) {
   };
 
   const isDeduction = (k: string) =>
-    ["pf", "pt", "tds", "provident", "professional", "tax", "deduction", "esi", "loan", "advance", "memo", "disciplinary", "penalty"].some((d) =>
+    ["pf", "pt", "tds", "provident", "professional", "tax", "deduction", "esi", "loan", "advance", "memo", "disciplinary", "penalty", "nps"].some((d) =>
       k.toLowerCase().includes(d),
     );
+  const isEmployerContribution = (k: string) =>
+    k.toLowerCase().includes("employer contribution");
 
   // Standard enterprise earnings sequence
   const standardEarnings = [
@@ -617,7 +619,7 @@ function Payslip({ emp, period }: { emp: any; period: string }) {
 
   // Append any extra earnings from components (e.g. LTA, Convenience, etc.)
   Object.entries(components).forEach(([k, v]) => {
-    if (!isDeduction(k) && !processedKeys.has(k)) {
+    if (!isDeduction(k) && !isEmployerContribution(k) && !processedKeys.has(k)) {
       processedKeys.add(k);
       const earned = Number(v || 0);
       const actual = findActualComp(k, earned);
@@ -678,13 +680,21 @@ function Payslip({ emp, period }: { emp: any; period: string }) {
     }
   });
 
-  // Append any extra deductions (Loans, ESI, Custom Deductions)
+  // Append any extra deductions (Loans, ESI, Custom Deductions, combined NPS)
+  let combinedNps = 0;
   Object.entries(components).forEach(([k, v]) => {
     if (isDeduction(k) && !processedDedKeys.has(k) && Number(v) > 0) {
       processedDedKeys.add(k);
-      deductionsList.push({ name: k, amount: Number(v) });
+      if (k.toLowerCase().includes("nps")) {
+        combinedNps += Number(v);
+      } else {
+        deductionsList.push({ name: k, amount: Number(v) });
+      }
     }
   });
+  if (combinedNps > 0) {
+    deductionsList.push({ name: "NPS", amount: Math.round(combinedNps * 100) / 100 });
+  }
 
   // Symmetrically align rows without adding arbitrary empty blank space
   const maxRows = Math.max(earningsList.length, deductionsList.length);

@@ -671,6 +671,14 @@ export const payrollApi = {
     data.id
       ? apiCall(`/payroll/previous-employer-income/${data.id}/`, "PATCH", data)
       : apiCall("/payroll/previous-employer-income/", "POST", data),
+  getNpsSubscription: async (employeeId: number | string): Promise<any[]> =>
+    apiCall(`/payroll/nps-subscriptions/?employee=${employeeId}`),
+  getNpsLedger: async (employeeId: number | string): Promise<any[]> =>
+    apiCall(`/payroll/nps-ledger/?employee=${employeeId}`),
+  saveNpsSubscription: async (data: any): Promise<any> =>
+    data.id
+      ? apiCall(`/payroll/nps-subscriptions/${data.id}/`, "PATCH", data)
+      : apiCall("/payroll/nps-subscriptions/", "POST", data),
   getRuns: async (): Promise<any[]> => apiCall("/payroll/runs/"),
   getRunDetails: async (id: number): Promise<any> => apiCall(`/payroll/runs/${id}/details/`),
   createRun: async (data: any): Promise<any> => apiCall("/payroll/runs/", "POST", data),

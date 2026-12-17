@@ -831,9 +831,52 @@ function EmployeeDialog({
     tds_paid_previously: false,
     previous_tds_amount: "",
   });
+  const [npsForm, setNpsForm] = useState<any>({
+    is_opted_in: false,
+    pran_number: "",
+    employee_nps_enabled: true,
+    employee_percent: "10",
+    employer_nps_enabled: true,
+    employer_percent: "14",
+    retirement_age: "60",
+  });
+  const [npsLedger, setNpsLedger] = useState<any[]>([]);
+  const [npsWalletOpen, setNpsWalletOpen] = useState(false);
 
   useEffect(() => {
     if (open && employee?.id) {
+      payrollApi
+        .getNpsLedger(employee.id)
+        .then((rows) => setNpsLedger(Array.isArray(rows) ? rows : []))
+        .catch(() => setNpsLedger([]));
+      payrollApi
+        .getNpsSubscription(employee.id)
+        .then((rows) => {
+          if (Array.isArray(rows) && rows.length > 0) {
+            const r = rows[0];
+            setNpsForm({
+              id: r.id,
+              is_opted_in: Boolean(r.isOptedIn ?? r.is_opted_in),
+              pran_number: r.pranNumber ?? r.pran_number ?? "",
+              employee_nps_enabled: Boolean(r.employeeNpsEnabled ?? r.employee_nps_enabled ?? true),
+              employee_percent: String(r.employeePercent ?? r.employee_percent ?? "10"),
+              employer_nps_enabled: Boolean(r.employerNpsEnabled ?? r.employer_nps_enabled ?? true),
+              employer_percent: String(r.employerPercent ?? r.employer_percent ?? "14"),
+              retirement_age: String(r.retirementAge ?? r.retirement_age ?? "60"),
+            });
+          } else {
+            setNpsForm({
+              is_opted_in: false,
+              pran_number: "",
+              employee_nps_enabled: true,
+              employee_percent: "10",
+              employer_nps_enabled: true,
+              employer_percent: "14",
+              retirement_age: "60",
+            });
+          }
+        })
+        .catch(() => {});
       payrollApi
         .getPreviousEmployerIncome(employee.id)
         .then((rows) => {
@@ -946,6 +989,14 @@ function EmployeeDialog({
               >
                 Compliance & Bank
               </button>
+              {canAddCTC && employee?.id && (
+                <button
+                  className={`px-4 py-2 text-sm font-medium ${tab === "tax_nps" ? "border-b-2 border-primary text-primary" : "text-muted-foreground"}`}
+                  onClick={() => setTab("tax_nps")}
+                >
+                  Tax &amp; NPS
+                </button>
+              )}
               <button
                 className={`px-4 py-2 text-sm font-medium ${tab === "documents" ? "border-b-2 border-primary text-primary" : "text-muted-foreground"}`}
                 onClick={() => setTab("documents")}
@@ -1568,6 +1619,7 @@ function EmployeeDialog({
                         )}
                       </div>
                     )}
+
                     {form.bonusApplicable && (
                       <Field label="Bonus Type">
                         <Select
@@ -1684,9 +1736,14 @@ function EmployeeDialog({
                         onChange={(e) => setForm({ ...form, bankAccount: e.target.value })}
                       />
                     </Field>
+                  </div>
+                </div>
+              </div>
+            )}
 
-                    {employee?.id && (
-                      <div className="sm:col-span-2 pt-4 mt-2 border-t space-y-3">
+                {canAddCTC && tab === "tax_nps" && employee?.id && (
+                  <div className="space-y-6">
+                    <div className="space-y-3">
                         <div className="flex items-center justify-between">
                           <div>
                             <h4 className="text-sm font-semibold">Previous Employer & Tax (Form 12B)</h4>
@@ -1798,11 +1855,154 @@ function EmployeeDialog({
                           </div>
                         )}
                       </div>
-                    )}
+
+                    <div className="sm:col-span-2 pt-4 mt-2 border-t space-y-3">
+                        <div className="flex items-center justify-between">
+                          <div>
+                            <h4 className="text-sm font-semibold">NPS Pension (National Pension System)</h4>
+                            <p className="text-xs text-muted-foreground">
+                              Configure employee (max 10%) &amp; employer (max 14%) NPS contributions. Click <strong>Save NPS</strong> to save.
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              onClick={() => setNpsWalletOpen(true)}
+                            >
+                              NPS Wallet (₹{npsLedger
+                                .reduce((acc: number, r: any) => {
+                                  const amt = Number(r.total_credited ?? r.totalCredited ?? 0);
+                                  return (r.transaction_type ?? r.transactionType) === "WITHDRAWAL" ? acc - amt : acc + amt;
+                                }, 0)
+                                .toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })})
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              onClick={async () => {
+                              const empPct = Number(npsForm.employee_percent || 0);
+                              const erPct = Number(npsForm.employer_percent || 0);
+                              if (npsForm.employee_nps_enabled && (empPct < 0 || empPct > 10)) {
+                                toast.error("Employee NPS contribution must be between 0% and 10%.");
+                                return;
+                              }
+                              if (npsForm.employer_nps_enabled && (erPct < 0 || erPct > 14)) {
+                                toast.error("Employer NPS contribution cannot exceed 14% of Basic.");
+                                return;
+                              }
+                              try {
+                                const saved = await payrollApi.saveNpsSubscription({
+                                  ...npsForm,
+                                  employee: employee.id,
+                                });
+                                setNpsForm((p: any) => ({ ...p, ...saved }));
+                                toast.success("NPS Pension settings saved.");
+                              } catch (err: any) {
+                                toast.error(err.message || "Failed to save NPS settings.");
+                              }
+                            }}
+                          >
+                            Save NPS
+                          </Button>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-between p-2.5 rounded-md border bg-muted/20">
+                          <span className="text-xs font-medium">Opt-in for NPS Pension</span>
+                          <input
+                            type="checkbox"
+                            checked={Boolean(npsForm.is_opted_in)}
+                            onChange={(ev) => setNpsForm({ ...npsForm, is_opted_in: ev.target.checked })}
+                            className="h-4 w-4 accent-primary"
+                          />
+                        </div>
+
+                        {npsForm.is_opted_in && (() => {
+                          const monthlyBasic = Math.round(((Number(form.ctc || employee.ctc || 0)) / 12) * 0.6);
+                          const empPct = npsForm.employee_nps_enabled ? Math.min(10, Math.max(0, Number(npsForm.employee_percent || 0))) : 0;
+                          const erPct = npsForm.employer_nps_enabled ? Math.min(14, Math.max(0, Number(npsForm.employer_percent || 0))) : 0;
+                          const empAmt = Math.round((monthlyBasic * empPct) / 100);
+                          const erAmt = Math.round((monthlyBasic * erPct) / 100);
+                          return (
+                            <div className="space-y-3 p-3 rounded-md border bg-muted/10">
+                              <div className="grid sm:grid-cols-2 gap-3">
+                                <div className="p-2.5 rounded-md border bg-background space-y-2">
+                                  <div className="flex items-center justify-between">
+                                    <span className="text-xs font-medium">Employee Contribution (Max 10%)</span>
+                                    <input
+                                      type="checkbox"
+                                      checked={Boolean(npsForm.employee_nps_enabled)}
+                                      onChange={(ev) => setNpsForm({ ...npsForm, employee_nps_enabled: ev.target.checked })}
+                                      className="h-4 w-4 accent-primary"
+                                    />
+                                  </div>
+                                  {npsForm.employee_nps_enabled && (
+                                    <Input
+                                      type="number"
+                                      min={0}
+                                      max={10}
+                                      step="0.5"
+                                      value={npsForm.employee_percent}
+                                      onChange={(ev) => setNpsForm({ ...npsForm, employee_percent: ev.target.value })}
+                                    />
+                                  )}
+                                </div>
+
+                                <div className="p-2.5 rounded-md border bg-background space-y-2">
+                                  <div className="flex items-center justify-between">
+                                    <span className="text-xs font-medium">Employer Contribution (Max 14%)</span>
+                                    <input
+                                      type="checkbox"
+                                      checked={Boolean(npsForm.employer_nps_enabled)}
+                                      onChange={(ev) => setNpsForm({ ...npsForm, employer_nps_enabled: ev.target.checked })}
+                                      className="h-4 w-4 accent-primary"
+                                    />
+                                  </div>
+                                  {npsForm.employer_nps_enabled && (
+                                    <Input
+                                      type="number"
+                                      min={0}
+                                      max={14}
+                                      step="0.5"
+                                      value={npsForm.employer_percent}
+                                      onChange={(ev) => setNpsForm({ ...npsForm, employer_percent: ev.target.value })}
+                                    />
+                                  )}
+                                </div>
+
+                                <Field label="PRAN Number (Optional)">
+                                  <Input
+                                    placeholder="12-digit PRAN"
+                                    value={npsForm.pran_number || ""}
+                                    onChange={(ev) => setNpsForm({ ...npsForm, pran_number: ev.target.value })}
+                                  />
+                                </Field>
+                                <Field label="Normal Retirement Age (Years)">
+                                  <Input
+                                    type="number"
+                                    min={45}
+                                    max={75}
+                                    value={npsForm.retirement_age || "60"}
+                                    onChange={(ev) => setNpsForm({ ...npsForm, retirement_age: ev.target.value })}
+                                  />
+                                </Field>
+                              </div>
+
+                              <div className="p-2.5 rounded-md bg-primary/5 border border-primary/20 text-xs flex flex-wrap items-center justify-between gap-2">
+                                <span>Est. Basic: <strong>₹{monthlyBasic.toLocaleString("en-IN")}/mo</strong></span>
+                                <span>Employee ({empPct}%): <strong>₹{empAmt.toLocaleString("en-IN")}</strong></span>
+                                <span>Employer ({erPct}%): <strong>₹{erAmt.toLocaleString("en-IN")}</strong></span>
+                                <span className="text-primary font-semibold">Total NPS ({empPct + erPct}%): ₹{(empAmt + erAmt).toLocaleString("en-IN")}/mo</span>
+                              </div>
+                            </div>
+                          );
+                        })()}
+                      </div>
                   </div>
-                </div>
-              </div>
-            )}
+                )}
 
             {tab === "documents" && (
               <div className="space-y-4 pt-2">
@@ -1898,6 +2098,89 @@ function EmployeeDialog({
             )}
             <Button onClick={() => onSave(form, pendingDocs)}>
               {employee?.status === "Draft" ? "Save Draft" : "Save Employee"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={npsWalletOpen} onOpenChange={setNpsWalletOpen}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>NPS Wallet &amp; Contribution Logs</DialogTitle>
+          </DialogHeader>
+          {(() => {
+            const totalBalance = npsLedger.reduce((acc: number, r: any) => {
+              const amt = Number(r.total_credited ?? r.totalCredited ?? 0);
+              return (r.transaction_type ?? r.transactionType) === "WITHDRAWAL" ? acc - amt : acc + amt;
+            }, 0);
+            const totalEmp = npsLedger.reduce(
+              (acc: number, r: any) => acc + Number(r.employee_contribution ?? r.employeeContribution ?? 0),
+              0
+            );
+            const totalEr = npsLedger.reduce(
+              (acc: number, r: any) => acc + Number(r.employer_contribution ?? r.employerContribution ?? 0),
+              0
+            );
+            return (
+              <div className="space-y-4">
+                <div className="grid grid-cols-3 gap-3">
+                  <div className="p-3 rounded-lg border bg-emerald-50/50">
+                    <div className="text-[11px] text-muted-foreground">Total Wallet Balance</div>
+                    <div className="text-base font-bold text-emerald-700">
+                      ₹{totalBalance.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </div>
+                  </div>
+                  <div className="p-3 rounded-lg border bg-muted/20">
+                    <div className="text-[11px] text-muted-foreground">Employee Contributed</div>
+                    <div className="text-base font-semibold">
+                      ₹{totalEmp.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </div>
+                  </div>
+                  <div className="p-3 rounded-lg border bg-muted/20">
+                    <div className="text-[11px] text-muted-foreground">Employer Contributed</div>
+                    <div className="text-base font-semibold">
+                      ₹{totalEr.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </div>
+                  </div>
+                </div>
+
+                {npsLedger.length === 0 ? (
+                  <p className="text-xs text-muted-foreground py-4 text-center">
+                    No NPS wallet transactions recorded yet. Run payroll to credit monthly contributions.
+                  </p>
+                ) : (
+                  <div className="max-h-72 overflow-y-auto border rounded-md text-xs">
+                    <table className="w-full text-left">
+                      <thead className="bg-muted/50 text-muted-foreground sticky top-0">
+                        <tr>
+                          <th className="px-3 py-2 font-medium">Period</th>
+                          <th className="px-3 py-2 font-medium text-right">Basic Salary</th>
+                          <th className="px-3 py-2 font-medium text-right">Employee</th>
+                          <th className="px-3 py-2 font-medium text-right">Employer</th>
+                          <th className="px-3 py-2 font-medium text-right">Total Credited</th>
+                          <th className="px-3 py-2 font-medium">Type</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y">
+                        {npsLedger.map((row: any, i: number) => (
+                          <tr key={row.id || i}>
+                            <td className="px-3 py-2 font-medium">{row.period}</td>
+                            <td className="px-3 py-2 text-right">₹{Number(row.basic_salary ?? row.basicSalary ?? 0).toLocaleString("en-IN")}</td>
+                            <td className="px-3 py-2 text-right">₹{Number(row.employee_contribution ?? row.employeeContribution ?? 0).toLocaleString("en-IN")}</td>
+                            <td className="px-3 py-2 text-right">₹{Number(row.employer_contribution ?? row.employerContribution ?? 0).toLocaleString("en-IN")}</td>
+                            <td className="px-3 py-2 text-right font-semibold text-emerald-700">₹{Number(row.total_credited ?? row.totalCredited ?? 0).toLocaleString("en-IN")}</td>
+                            <td className="px-3 py-2">{row.transaction_type ?? row.transactionType ?? "CREDIT"}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setNpsWalletOpen(false)}>
+              Close
             </Button>
           </DialogFooter>
         </DialogContent>

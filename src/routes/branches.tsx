@@ -118,11 +118,19 @@ function BranchesPage() {
           {
             key: "entity",
             header: "Entity",
+            accessor: (r) => {
+              const ent = entities.find((e) => String(e.id) === String(r.entity));
+              return ent?.name || ent?.code || "";
+            },
             render: (r) => entities.find((e) => String(e.id) === String(r.entity))?.code ?? "—",
           },
           { key: "city", header: "City", accessor: (r) => r.city },
           { key: "state", header: "State" },
-          { key: "head", header: "Branch Head" },
+          {
+            key: "head",
+            header: "Branch Head",
+            accessor: (r: any) => r.headName || r.head_name || r.head || "",
+          },
           {
             key: "created_at",
             header: "Created Date & Time",
