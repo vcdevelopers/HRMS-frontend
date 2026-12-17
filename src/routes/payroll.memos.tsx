@@ -714,7 +714,7 @@ function DisciplinaryMemosPage() {
 
       {/* Issue Disciplinary Memo Modal */}
       <Dialog open={issueModalOpen} onOpenChange={setIssueModalOpen}>
-        <DialogContent className="sm:max-w-[540px]">
+        <DialogContent className="sm:max-w-[540px] max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-rose-600">
               <AlertTriangle className="w-5 h-5" />
@@ -866,7 +866,7 @@ function DisciplinaryMemosPage() {
               </div>
               <Input
                 type="number"
-                step="10"
+                step="any"
                 min="1"
                 placeholder="e.g. 500.00"
                 value={formAmount}
@@ -950,7 +950,7 @@ function DisciplinaryMemosPage() {
 
       {/* Details View Modal */}
       <Dialog open={detailsModalOpen} onOpenChange={setDetailsModalOpen}>
-        <DialogContent className="sm:max-w-[480px]">
+        <DialogContent className="sm:max-w-[480px] max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Disciplinary Memo Details</DialogTitle>
           </DialogHeader>
