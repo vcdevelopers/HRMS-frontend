@@ -121,10 +121,10 @@ function RunPage() {
   );
 
   const canViewConfidential = Boolean(
-    user?.can_view_confidential === true ||
-    user?.is_ceo === true ||
+    (user as any)?.can_view_confidential === true ||
+    (user as any)?.canViewConfidential === true ||
+    (user as any)?.is_ceo === true ||
     user?.is_superuser === true ||
-    user?.role === "super_admin" ||
     user?.permissions?.can_view_confidential_payroll === true ||
     user?.permissions?.can_view_confidential_payroll === "true" ||
     user?.permissions?.can_view_confidential_payroll === 1
@@ -2621,8 +2621,8 @@ function ApprovalsPanel({
         "✅ All pending payrolls approved successfully! They have been moved to Finance.",
         { duration: 5000 },
       );
-      if (onRefresh) onRefresh();
-      setTimeout(() => window.location.reload(), 1500);
+      if (onRefresh) await onRefresh();
+      setIsProcessing(false);
     } catch (e: any) {
       toast.error(e.message);
       setIsProcessing(false);
@@ -2638,8 +2638,8 @@ function ApprovalsPanel({
     try {
       await Promise.all(pendingRuns.map((run: any) => payrollApi.rejectRun(run.id, comment)));
       toast.success("❌ All pending payrolls rejected successfully.", { duration: 5000 });
-      if (onRefresh) onRefresh();
-      setTimeout(() => window.location.reload(), 1500);
+      if (onRefresh) await onRefresh();
+      setIsProcessing(false);
     } catch (e: any) {
       toast.error(e.message);
       setIsProcessing(false);
@@ -2656,8 +2656,8 @@ function ApprovalsPanel({
     try {
       await payrollApi.approveRun(runId, runComment);
       toast.success("✅ Payroll approved successfully!", { duration: 5000 });
-      if (onRefresh) onRefresh();
-      setTimeout(() => window.location.reload(), 1500);
+      if (onRefresh) await onRefresh();
+      setIsProcessing(false);
     } catch (e: any) {
       toast.error(e.message);
       setIsProcessing(false);
@@ -2674,8 +2674,8 @@ function ApprovalsPanel({
     try {
       await payrollApi.rejectRun(runId, runComment);
       toast.success("❌ Payroll rejected successfully.", { duration: 5000 });
-      if (onRefresh) onRefresh();
-      setTimeout(() => window.location.reload(), 1500);
+      if (onRefresh) await onRefresh();
+      setIsProcessing(false);
     } catch (e: any) {
       toast.error(e.message);
       setIsProcessing(false);

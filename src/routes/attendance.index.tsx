@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState, useMemo } from "react";
+import { useAuth } from "@/lib/auth-context";
 import {
   CalendarCheck2,
   QrCode,
@@ -37,6 +38,11 @@ export const Route = createFileRoute("/attendance/")({
 });
 
 function AttendancePage() {
+  const { user } = useAuth();
+  const canUploadCsv = Boolean(
+    user?.is_superuser ||
+    (user?.access_scope || (user as any)?.accessScope) === "Corporate"
+  );
   const { attendance, dashboard, employees } = Route.useLoaderData();
   const [selectedPunch, setSelectedPunch] = useState<{
     lat: number;
@@ -287,9 +293,11 @@ function AttendancePage() {
         title="Attendance" 
         description="Live attendance feed across all sites" 
         actions={
-          <Button onClick={() => setUploadCsvOpen(true)}>
-            <Plus className="h-4 w-4 mr-2" /> Upload CSV
-          </Button>
+          canUploadCsv ? (
+            <Button onClick={() => setUploadCsvOpen(true)}>
+              <Plus className="h-4 w-4 mr-2" /> Upload CSV
+            </Button>
+          ) : undefined
         }
       />
 
@@ -625,12 +633,14 @@ function AttendancePage() {
             noExport: true,
             render: (r) => {
               const ot = Number(r.overtime_hours || r.overtimeHours || 0);
-              return ot > 0 ? (
+              if (ot <= 0) return <span className="text-muted-foreground text-xs">—</span>;
+              const hrs = Math.floor(ot);
+              const mins = Math.round((ot - hrs) * 60);
+              const label = `${hrs > 0 ? `${hrs}h` : ""}${hrs > 0 && mins > 0 ? " " : ""}${mins > 0 ? `${mins}m` : ""}`;
+              return (
                 <Badge variant="outline" className="bg-amber-50 text-amber-800 border-amber-200 text-xs font-semibold">
-                  {formatOtBadge(ot) || `${ot}h`}
+                  {label || `${ot}h`}
                 </Badge>
-              ) : (
-                <span className="text-muted-foreground text-xs">—</span>
               );
             },
             accessor: (r) => Number(r.overtime_hours || r.overtimeHours || 0),

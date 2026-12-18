@@ -389,12 +389,12 @@ function DisciplinaryMemosPage() {
               <Clock className="w-4 h-4 text-amber-600" />
             </CardDescription>
             <CardTitle className="text-2xl font-bold text-amber-900 dark:text-amber-100">
-              ₹ {Number(summary.pending_amount || 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+              ₹ {Number(summary.pendingAmount ?? summary.pending_amount ?? 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
             </CardTitle>
           </CardHeader>
           <CardContent className="pt-0 text-xs text-muted-foreground">
             <span className="font-semibold text-amber-800 dark:text-amber-300">
-              {summary.pending_count || 0} active memo(s)
+              {summary.pendingCount ?? summary.pending_count ?? 0} active memo(s)
             </span>{" "}
             scheduled to be deducted in upcoming payroll.
           </CardContent>
@@ -407,12 +407,12 @@ function DisciplinaryMemosPage() {
               <CheckCircle className="w-4 h-4 text-emerald-600" />
             </CardDescription>
             <CardTitle className="text-2xl font-bold text-emerald-900 dark:text-emerald-100">
-              ₹ {Number(summary.deducted_this_month_amount || 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+              ₹ {Number(summary.deductedThisMonthAmount ?? summary.deducted_this_month_amount ?? 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
             </CardTitle>
           </CardHeader>
           <CardContent className="pt-0 text-xs text-muted-foreground">
             <span className="font-semibold text-emerald-800 dark:text-emerald-300">
-              {summary.deducted_this_month_count || 0} memo(s)
+              {summary.deductedThisMonthCount ?? summary.deducted_this_month_count ?? 0} memo(s)
             </span>{" "}
             processed and deducted on salary slips this month.
           </CardContent>

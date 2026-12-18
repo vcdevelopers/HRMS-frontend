@@ -687,6 +687,8 @@ function Payslip({ emp, period }: { emp: any; period: string }) {
       processedDedKeys.add(k);
       if (k.toLowerCase().includes("nps")) {
         combinedNps += Number(v);
+      } else if (k.toLowerCase().startsWith("disciplinary memo")) {
+        deductionsList.push({ name: "Disciplinary Memo", amount: Number(v) });
       } else {
         deductionsList.push({ name: k, amount: Number(v) });
       }
@@ -875,6 +877,12 @@ function Payslip({ emp, period }: { emp: any; period: string }) {
               <span className="truncate pr-2 font-normal text-slate-800">Prev. Employer TDS (Form 12B)</span>
               <span className="text-right font-mono font-semibold tabular-nums text-slate-950 pr-1">
                 {fmt(Number(emp.previousEmployerTds ?? emp.previous_employer_tds ?? 0))}
+              </span>
+            </div>
+            <div className="grid grid-cols-[1fr_110px] px-3 py-1 min-h-[22px] items-center border-t border-slate-100">
+              <span className="truncate pr-2 font-normal text-slate-800">LOP Deduction</span>
+              <span className="text-right font-mono font-semibold tabular-nums text-slate-950 pr-1">
+                {fmt(Math.max(0, Math.round((totalActual - totalEarned) * 100) / 100))}
               </span>
             </div>
           </div>
