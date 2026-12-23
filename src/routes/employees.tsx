@@ -204,9 +204,9 @@ function EmployeesPage() {
   };
   const downloadSampleTemplate = () => {
     const headers =
-      "First Name,Last Name,Email,Phone,Date of Birth,Gender,Address,Employee Code,Date of Joining,Entity,Branch,Site,Department,Designation,Reporting Manager,Status,PAN,Aadhaar,UAN,ESI No.,Bank Name,IFSC Code,Bank Account No.\n";
+      "First Name,Last Name,Email,Phone,Date of Birth,Gender,Address,Employee Code,Date of Joining,Entity,Branch,Site,Department,Designation,Reporting Manager (Employee ID),Status,PAN,Aadhaar,UAN,ESI No.,Bank Name,IFSC Code,Bank Account No.\n";
     const sampleRow =
-      "John,Doe,john.doe@example.com,\t9876543210,01-01-1990,Male,123 Tech Park,EMP1001,01-01-2024,Main Entity,HQ,Site A,Engineering,Software Engineer,None,Active,ABCDE1234F,\t123456789012,\t100000000000,\tESI1234,HDFC Bank,HDFC0001234,\t12345678901234\n";
+      "John,Doe,john.doe@example.com,\t9876543210,01-01-1990,Male,123 Tech Park,EMP1001,01-01-2024,Main Entity,HQ,Site A,Engineering,Software Engineer,EMP1000,Active,ABCDE1234F,\t123456789012,\t100000000000,\tESI1234,HDFC Bank,HDFC0001234,\t12345678901234\n";
     const blob = new Blob(["\uFEFF" + headers + sampleRow], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");

@@ -645,6 +645,22 @@ function SiteDialog({ open, onOpenChange, site, onSave, organizations, mode, loc
           <div className="pt-4 border-t space-y-4">
             <div className="flex items-center justify-between">
               <div>
+                <Label className="text-sm font-medium text-slate-800">Enable Duplicate Email</Label>
+                <p className="text-xs text-muted-foreground">
+                  Allow employees in this site to use an email address that already exists in another site.
+                </p>
+              </div>
+              <Switch
+                disabled={mode === "view"}
+                checked={Boolean(form.enableDuplicateEmail ?? form.enable_duplicate_email)}
+                onCheckedChange={(c) =>
+                  setForm({ ...form, enableDuplicateEmail: c, enable_duplicate_email: c })
+                }
+              />
+            </div>
+
+            <div className="flex items-center justify-between">
+              <div>
                 <Label className="text-sm font-medium text-slate-800">WhatsApp OTP & Password</Label>
                 <p className="text-xs text-muted-foreground">
                   When enabled, OTPs and passwords are sent via WhatsApp (Gupshup) instead of Email.
