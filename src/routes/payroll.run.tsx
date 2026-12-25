@@ -43,6 +43,7 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
+import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -673,6 +674,9 @@ function OneClickPanel({
   const ref = useRef<HTMLDivElement>(null);
   const [period, setPeriod] = useState(searchPeriod || "2026-06");
   const [cutoff, setCutoff] = useState(`${searchPeriod || "2026-06"}-25`);
+  const [useCustomRange, setUseCustomRange] = useState(false);
+  const [periodStart, setPeriodStart] = useState(`${searchPeriod || "2026-06"}-01`);
+  const [periodEnd, setPeriodEnd] = useState(`${searchPeriod || "2026-06"}-30`);
   const [selectedEntities, setSelectedEntities] = useState<string[]>(() =>
     entities.map((e: any) => String(e.id)),
   );
@@ -913,16 +917,36 @@ function OneClickPanel({
   };
 
   const handleReviewAndRun = async () => {
+    if (useCustomRange) {
+      if (!periodStart || !periodEnd) {
+        toast.error("Please select both From Date and To Date for the custom pay period.");
+        return;
+      }
+      const diffDays = Math.round(
+        (new Date(periodEnd).getTime() - new Date(periodStart).getTime()) / 86400000,
+      );
+      if (diffDays < 0) {
+        toast.error("To Date must be on or after From Date.");
+        return;
+      }
+      if (diffDays > 31) {
+        toast.error("Custom pay period cannot exceed 31 days (e.g., Oct 25 to Nov 25).");
+        return;
+      }
+    }
     setPhase("confirm");
     if (onConfirmChange) onConfirmChange(true);
     setIsLoadingPreview(true);
     try {
       const entityParam =
         selectedEntities.length === entities.length ? "__all__" : selectedEntities.join(",");
+      const effectivePeriod = useCustomRange && periodEnd ? periodEnd.slice(0, 7) : period;
       const res = await payrollApi.getPreview({
-        period,
+        period: effectivePeriod,
         entity: entityParam === "__all__" ? undefined : entityParam,
         include_leaves_encashment: includeLeaves,
+        period_start: useCustomRange ? periodStart : undefined,
+        period_end: useCustomRange ? periodEnd : undefined,
       });
       setPreviewData(res.data);
       if (res.missing_employees && Array.isArray(res.missing_employees)) {
@@ -1024,9 +1048,11 @@ function OneClickPanel({
           entitiesToRun.map((entId: string) => {
             return payrollApi
               .createRun({
-                period,
+                period: useCustomRange && periodEnd ? periodEnd.slice(0, 7) : period,
                 entity: entId,
                 status: "Draft",
+                period_start: useCustomRange ? periodStart : undefined,
+                period_end: useCustomRange ? periodEnd : undefined,
               })
               .then((run: any) => {
                 const targetEntityObj = entities.find((e: any) => String(e.id) === String(entId));
@@ -1159,9 +1185,11 @@ function OneClickPanel({
                       const entityParam =
                         selectedEntities.length === entities.length ? "__all__" : selectedEntities.join(",");
                       const res = await payrollApi.getPreview({
-                        period,
+                        period: useCustomRange && periodEnd ? periodEnd.slice(0, 7) : period,
                         entity: entityParam === "__all__" ? undefined : entityParam,
                         include_leaves_encashment: includeLeaves,
+                        period_start: useCustomRange ? periodStart : undefined,
+                        period_end: useCustomRange ? periodEnd : undefined,
                         reset: true,
                       } as any);
                       setPreviewData(res.data);
@@ -1572,8 +1600,12 @@ function OneClickPanel({
                 <div className="flex flex-wrap gap-6">
                   <Stat label="Total Employees" value={String(empCount)} />
                   <Stat
-                    label="Month"
-                    value={`${new Date(period + "-01").toLocaleString("en-US", { month: "short" })} (${new Date(parseInt(period.split("-")[0]), parseInt(period.split("-")[1]), 0).getDate()} days)`}
+                    label={useCustomRange ? "Custom Pay Period" : "Month"}
+                    value={
+                      useCustomRange && periodStart && periodEnd
+                        ? `${periodStart} → ${periodEnd} (${Math.min(31, Math.round((new Date(periodEnd).getTime() - new Date(periodStart).getTime()) / 86400000) + 1)} days)`
+                        : `${new Date(period + "-01").toLocaleString("en-US", { month: "short" })} (${new Date(parseInt(period.split("-")[0]), parseInt(period.split("-")[1]), 0).getDate()} days)`
+                    }
                   />
                   {canViewConfidential && (
                     <>
@@ -1828,6 +1860,8 @@ function OneClickPanel({
         {phase === "setup" && (
           <div className="mt-6 space-y-4">
             <div className="grid sm:grid-cols-2 gap-3">
+              {!useCustomRange && (
+                <>
               <div>
                 <Label className="text-xs">Pay Period</Label>
                 <Select value={period} onValueChange={(p) => {
@@ -1883,6 +1917,70 @@ function OneClickPanel({
                     Select a Date
                   </button>
                 </div>
+              </div>
+                </>
+              )}
+              <div className="sm:col-span-2 rounded-lg border bg-muted/20 p-3 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <Label className="text-xs font-semibold">Custom Pay Period Date Range (Max 31 Days)</Label>
+                    <p className="text-[11px] text-muted-foreground">
+                      Optional cycle override (e.g., Oct 25 to Nov 25). Maximum allowed span is 31 days.
+                    </p>
+                  </div>
+                  <Switch
+                    checked={useCustomRange}
+                    onCheckedChange={(checked) => {
+                      setUseCustomRange(checked);
+                      if (checked && periodEnd && periodEnd.length >= 7) {
+                        setPeriod(periodEnd.slice(0, 7));
+                      }
+                    }}
+                  />
+                </div>
+                {useCustomRange && (() => {
+                  const diffDays = periodStart && periodEnd
+                    ? Math.round((new Date(periodEnd).getTime() - new Date(periodStart).getTime()) / 86400000)
+                    : 0;
+                  const isInvalid = !periodStart || !periodEnd || diffDays < 0 || diffDays > 31;
+                  return (
+                    <div className="space-y-2 pt-1">
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <Label className="text-[11px]">From Date</Label>
+                          <Input
+                            type="date"
+                            value={periodStart}
+                            onChange={(e) => setPeriodStart(e.target.value)}
+                            className="h-9 text-xs"
+                          />
+                        </div>
+                        <div>
+                          <Label className="text-[11px]">To Date</Label>
+                          <Input
+                            type="date"
+                            value={periodEnd}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setPeriodEnd(val);
+                              if (val && val.length >= 7) {
+                                setPeriod(val.slice(0, 7));
+                              }
+                            }}
+                            className="h-9 text-xs"
+                          />
+                        </div>
+                      </div>
+                      <div className={`text-[11px] font-medium ${isInvalid ? "text-rose-600" : "text-emerald-700"}`}>
+                        {diffDays < 0
+                          ? "To Date cannot be earlier than From Date."
+                          : diffDays > 31
+                            ? `Selected span is ${diffDays} days — maximum allowed is 31 days.`
+                            : `Selected cycle: ${periodStart} to ${periodEnd} (${diffDays} days span)`}
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
               <div className="sm:col-span-2">
                 <Label className="text-xs">Entity</Label>

@@ -661,6 +661,22 @@ function SiteDialog({ open, onOpenChange, site, onSave, organizations, mode, loc
 
             <div className="flex items-center justify-between">
               <div>
+                <Label className="text-sm font-medium text-slate-800">Enable Late Leave Penalty</Label>
+                <p className="text-xs text-muted-foreground">
+                  When enabled, applying for leave without required advance notice hours automatically creates a disciplinary penalty memo.
+                </p>
+              </div>
+              <Switch
+                disabled={mode === "view"}
+                checked={Boolean(form.enableLateLeavePenalty ?? form.enable_late_leave_penalty)}
+                onCheckedChange={(c) =>
+                  setForm({ ...form, enableLateLeavePenalty: c, enable_late_leave_penalty: c })
+                }
+              />
+            </div>
+
+            <div className="flex items-center justify-between">
+              <div>
                 <Label className="text-sm font-medium text-slate-800">WhatsApp OTP & Password</Label>
                 <p className="text-xs text-muted-foreground">
                   When enabled, OTPs and passwords are sent via WhatsApp (Gupshup) instead of Email.

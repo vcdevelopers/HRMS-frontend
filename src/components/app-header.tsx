@@ -325,6 +325,26 @@ function NotificationBell() {
                       const notifType = n.notificationType || (n as any).notification_type;
 
                       if (
+                        notifType === "DISCIPLINARY_PENALTY" ||
+                        notifType === "MEMO_WAIVER_REQUEST"
+                      ) {
+                        return (
+                          <div className="flex items-center gap-3 mt-2 w-full">
+                            <span
+                              className="text-xs text-primary font-semibold cursor-pointer hover:underline"
+                              onClick={(e) => {
+                                e.preventDefault();
+                                navigate({ to: "/payroll/memos" });
+                                markRead(n.id);
+                              }}
+                            >
+                              View Disciplinary Memos &amp; Penalties →
+                            </span>
+                          </div>
+                        );
+                      }
+
+                      if (
                         notifType === "PROFILE_UNLOCK_REQUEST" ||
                         title.includes("profile edit request") ||
                         title.includes("profile unlock")

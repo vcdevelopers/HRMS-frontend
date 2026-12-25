@@ -81,6 +81,11 @@ const MEMOS_PER_PAGE = 10;
 
 function DisciplinaryMemosPage() {
   const { user } = useAuth();
+  const hasAllDataScope = Boolean(
+    user?.is_superuser ||
+    (user?.access_scope || (user as any)?.accessScope) === "Corporate"
+  );
+  const myEmpId = user?.employee_profile?.id ? String(user.employee_profile.id) : null;
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [sites, setSites] = useState<any[]>([]);
@@ -105,6 +110,11 @@ function DisciplinaryMemosPage() {
   const [issueModalOpen, setIssueModalOpen] = useState(false);
   const [detailsModalOpen, setDetailsModalOpen] = useState(false);
   const [selectedMemo, setSelectedMemo] = useState<any>(null);
+  const [waiverModalOpen, setWaiverModalOpen] = useState(false);
+  const [waiverMemo, setWaiverMemo] = useState<any>(null);
+  const [waiverReason, setWaiverReason] = useState("");
+  const [waiverFile, setWaiverFile] = useState<File | null>(null);
+  const [submittingWaiver, setSubmittingWaiver] = useState(false);
 
   // Form States for Issuing Memo
   const [formEmployeeId, setFormEmployeeId] = useState("");
@@ -321,6 +331,48 @@ function DisciplinaryMemosPage() {
     }
   };
 
+  const handleSubmitWaiver = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!waiverMemo || !waiverReason.trim()) {
+      toast.error("Please enter a reason for requesting a waiver.");
+      return;
+    }
+    setSubmittingWaiver(true);
+    try {
+      const fd = new FormData();
+      fd.append("waiver_reason", waiverReason.trim());
+      if (waiverFile) {
+        fd.append("waiver_attachment", waiverFile);
+      }
+      await disciplinaryMemosApi.requestWaiver(waiverMemo.id, fd);
+      toast.success("Waiver request submitted to your Reporting Manager.");
+      setWaiverModalOpen(false);
+      setWaiverReason("");
+      setWaiverFile(null);
+      await fetchData();
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to submit waiver request");
+    } finally {
+      setSubmittingWaiver(false);
+    }
+  };
+
+  const handleReviewWaiver = async (memo: any, action: "approve" | "reject") => {
+    const label = action === "approve" ? "Approve waiver (penalty will NOT be deducted)" : "Reject waiver (penalty WILL be deducted in payroll)";
+    if (!window.confirm(`${label} for ${memo.employeeName || memo.employee_name}?`)) return;
+    try {
+      await disciplinaryMemosApi.reviewWaiver(memo.id, action);
+      toast.success(
+        action === "approve"
+          ? "Waiver approved! Penalty waived (₹0 deduction)."
+          : "Waiver rejected. Penalty will be deducted in salary slip."
+      );
+      await fetchData();
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to review waiver request");
+    }
+  };
+
   // Filtered Memos List
   const filteredMemos = useMemo(() => {
     return memos.filter((m) => {
@@ -372,12 +424,14 @@ function DisciplinaryMemosPage() {
             description="Manage employee disciplinary infractions, configurable salary deductions, and automated payroll integration."
           />
         </div>
-        <div className="flex items-center gap-3">
-          <Button onClick={handleOpenIssueModal} className="gap-2 shadow-sm">
-            <Plus className="w-4 h-4" />
-            Issue Disciplinary Memo
-          </Button>
-        </div>
+        {hasAllDataScope && (
+          <div className="flex items-center gap-3">
+            <Button onClick={handleOpenIssueModal} className="gap-2 shadow-sm">
+              <Plus className="w-4 h-4" />
+              Issue Disciplinary Memo
+            </Button>
+          </div>
+        )}
       </div>
 
       {/* Top Metrics Cards */}
@@ -508,9 +562,11 @@ function DisciplinaryMemosPage() {
           <div className="py-12 text-center text-sm text-muted-foreground space-y-3">
             <AlertTriangle className="w-8 h-8 text-muted-foreground mx-auto stroke-1" />
             <p>No disciplinary memos found matching your filters.</p>
-            <Button size="sm" variant="outline" onClick={handleOpenIssueModal}>
-              Issue First Memo
-            </Button>
+            {hasAllDataScope && (
+              <Button size="sm" variant="outline" onClick={handleOpenIssueModal}>
+                Issue First Memo
+              </Button>
+            )}
           </div>
         ) : (
           <div>
@@ -538,6 +594,12 @@ function DisciplinaryMemosPage() {
                     const isPending = memo.status === "PENDING";
                     const isDeducted = memo.status === "DEDUCTED";
                     const isWaived = memo.status === "WAIVED";
+                    const waiverStatus = memo.waiverStatus || memo.waiver_status || "NONE";
+                    const isOwnMemo = Boolean(myEmpId && String(memo.employee) === myEmpId);
+                    const isReportingMgr = Boolean(
+                      myEmpId && String(memo.managerId ?? memo.manager_id ?? "") === myEmpId
+                    );
+                    const canReviewWaiver = hasAllDataScope || isReportingMgr;
 
                     return (
                       <tr key={memo.id} className="hover:bg-muted/30 transition-colors">
@@ -575,45 +637,61 @@ function DisciplinaryMemosPage() {
                           {memo.incidentDate || memo.incident_date}
                         </td>
                         <td className="px-4 py-3">
-                          {isPending ? (
-                            <Badge
-                              variant="outline"
-                              className="bg-amber-50 text-amber-800 border-amber-300 dark:bg-amber-950/40 dark:text-amber-300 text-[11px] gap-1"
-                            >
-                              <Clock className="w-3 h-3" />
-                              Pending Payroll Deduction
-                            </Badge>
-                          ) : isDeducted ? (
-                            <div className="space-y-0.5">
+                          <div className="space-y-1">
+                            {isPending ? (
                               <Badge
                                 variant="outline"
-                                className="bg-emerald-50 text-emerald-800 border-emerald-300 dark:bg-emerald-950/40 dark:text-emerald-300 text-[11px] gap-1"
+                                className="bg-amber-50 text-amber-800 border-amber-300 dark:bg-amber-950/40 dark:text-amber-300 text-[11px] gap-1"
                               >
-                                <CheckCircle className="w-3 h-3" />
-                                Deducted (Inactive)
+                                <Clock className="w-3 h-3" />
+                                Pending Payroll Deduction
                               </Badge>
-                              {memo.payrollPeriod || memo.payroll_period ? (
-                                <div className="text-[10px] text-muted-foreground font-mono">
-                                  Run: {memo.payrollPeriod || memo.payroll_period}
-                                </div>
-                              ) : null}
-                            </div>
-                          ) : isWaived ? (
-                            <Badge
-                              variant="outline"
-                              className="bg-slate-50 text-slate-700 border-slate-300 dark:bg-slate-900 dark:text-slate-300 text-[11px] gap-1"
-                            >
-                              <Ban className="w-3 h-3" />
-                              Waived / Pardoned
-                            </Badge>
-                          ) : (
-                            <Badge variant="outline" className="text-[11px]">
-                              {memo.status}
-                            </Badge>
-                          )}
+                            ) : isDeducted ? (
+                              <div className="space-y-0.5">
+                                <Badge
+                                  variant="outline"
+                                  className="bg-emerald-50 text-emerald-800 border-emerald-300 dark:bg-emerald-950/40 dark:text-emerald-300 text-[11px] gap-1"
+                                >
+                                  <CheckCircle className="w-3 h-3" />
+                                  Deducted (Inactive)
+                                </Badge>
+                                {memo.payrollPeriod || memo.payroll_period ? (
+                                  <div className="text-[10px] text-muted-foreground font-mono">
+                                    Run: {memo.payrollPeriod || memo.payroll_period}
+                                  </div>
+                                ) : null}
+                              </div>
+                            ) : isWaived ? (
+                              <Badge
+                                variant="outline"
+                                className="bg-slate-50 text-slate-700 border-slate-300 dark:bg-slate-900 dark:text-slate-300 text-[11px] gap-1"
+                              >
+                                <Ban className="w-3 h-3" />
+                                Waived / Pardoned
+                              </Badge>
+                            ) : (
+                              <Badge variant="outline" className="text-[11px]">
+                                {memo.status}
+                              </Badge>
+                            )}
+                            {waiverStatus === "REQUESTED" && (
+                              <div>
+                                <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-200 text-[10px]">
+                                  Waiver Appeal Pending
+                                </Badge>
+                              </div>
+                            )}
+                            {waiverStatus === "REJECTED" && (
+                              <div>
+                                <Badge variant="outline" className="bg-rose-50 text-rose-700 border-rose-200 text-[10px]">
+                                  Waiver Rejected
+                                </Badge>
+                              </div>
+                            )}
+                          </div>
                         </td>
                         <td className="px-4 py-3 text-right">
-                          <div className="flex items-center justify-end gap-1.5">
+                          <div className="flex items-center justify-end gap-1.5 flex-wrap">
                             <Button
                               size="sm"
                               variant="ghost"
@@ -626,7 +704,42 @@ function DisciplinaryMemosPage() {
                               <Eye className="w-3.5 h-3.5 mr-1" />
                               Details
                             </Button>
-                            {isPending && (
+                            {isOwnMemo && isPending && waiverStatus !== "REQUESTED" && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-7 text-xs px-2 text-blue-700 border-blue-300 hover:bg-blue-50"
+                                onClick={() => {
+                                  setWaiverMemo(memo);
+                                  setWaiverReason("");
+                                  setWaiverFile(null);
+                                  setWaiverModalOpen(true);
+                                }}
+                              >
+                                Request Waiver
+                              </Button>
+                            )}
+                            {canReviewWaiver && isPending && waiverStatus === "REQUESTED" && (
+                              <>
+                                <Button
+                                  size="sm"
+                                  className="h-7 text-xs px-2 bg-emerald-600 hover:bg-emerald-700 text-white"
+                                  onClick={() => handleReviewWaiver(memo, "approve")}
+                                >
+                                  <Check className="w-3.5 h-3.5 mr-1" />
+                                  Approve
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-7 text-xs px-2 text-rose-700 border-rose-300 hover:bg-rose-50"
+                                  onClick={() => handleReviewWaiver(memo, "reject")}
+                                >
+                                  Reject
+                                </Button>
+                              </>
+                            )}
+                            {hasAllDataScope && isPending && (
                               <Button
                                 size="sm"
                                 variant="outline"
@@ -1013,6 +1126,28 @@ function DisciplinaryMemosPage() {
                   </p>
                 </div>
               )}
+
+              {(selectedMemo.waiverReason || selectedMemo.waiver_reason) && (
+                <div className="space-y-1.5 border-t pt-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-muted-foreground font-semibold">Employee Waiver Appeal:</span>
+                    <Badge variant="outline">{selectedMemo.waiverStatus || selectedMemo.waiver_status}</Badge>
+                  </div>
+                  <p className="p-2 bg-blue-50/40 rounded border text-foreground">
+                    {selectedMemo.waiverReason || selectedMemo.waiver_reason}
+                  </p>
+                  {(selectedMemo.waiverAttachment || selectedMemo.waiver_attachment) && (
+                    <a
+                      href={selectedMemo.waiverAttachment || selectedMemo.waiver_attachment}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-xs text-primary underline inline-block"
+                    >
+                      View Supporting Document / Prescription
+                    </a>
+                  )}
+                </div>
+              )}
             </div>
           )}
 
@@ -1021,6 +1156,46 @@ function DisciplinaryMemosPage() {
               Close
             </Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Employee Waiver Appeal Modal */}
+      <Dialog open={waiverModalOpen} onOpenChange={setWaiverModalOpen}>
+        <DialogContent className="sm:max-w-[460px] max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Request Penalty Waiver</DialogTitle>
+            <DialogDescription>
+              Submit an explanation and supporting document (e.g., doctor&apos;s prescription) to your Reporting Manager to waive this penalty.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleSubmitWaiver} className="space-y-4 py-2">
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold">Reason / Explanation *</Label>
+              <Textarea
+                required
+                rows={3}
+                value={waiverReason}
+                onChange={(e) => setWaiverReason(e.target.value)}
+                placeholder="Explain the emergency or reason for late leave request..."
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold">Supporting Attachment (Image / PDF, Optional)</Label>
+              <Input
+                type="file"
+                accept="image/*,.pdf"
+                onChange={(e) => setWaiverFile(e.target.files?.[0] || null)}
+              />
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setWaiverModalOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={submittingWaiver}>
+                {submittingWaiver ? "Submitting..." : "Submit Appeal"}
+              </Button>
+            </DialogFooter>
+          </form>
         </DialogContent>
       </Dialog>
     </div>

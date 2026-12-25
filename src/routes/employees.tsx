@@ -63,6 +63,7 @@ import {
   payrollApi,
   offersApi,
   offerTemplatesApi,
+  rolesApi,
 } from "@/api";
 import type { Employee, Department, Designation, Branch, Entity, Site } from "@/types";
 import { useAuth, usePermissions } from "@/lib/auth-context";
@@ -85,6 +86,7 @@ export const Route = createFileRoute("/employees")({
       structures,
       offers,
       offerTemplates,
+      roles,
     ] = await Promise.all([
       employeesApi.getAll().catch(() => []),
       departmentsApi.getAll().catch(() => []),
@@ -98,6 +100,7 @@ export const Route = createFileRoute("/employees")({
       payrollApi.getStructures().catch(() => []),
       offersApi.getAll().catch(() => []),
       offerTemplatesApi.getAll().catch(() => []),
+      rolesApi.getAll().catch(() => []),
     ]);
     return {
       employees,
@@ -109,6 +112,7 @@ export const Route = createFileRoute("/employees")({
       structures,
       offers,
       offerTemplates,
+      roles,
     };
   },
   component: EmployeesPage,
@@ -126,6 +130,7 @@ function EmployeesPage() {
     structures,
     offers,
     offerTemplates,
+    roles,
   } = Route.useLoaderData();
   const [rows, setRows] = useState<Employee[]>(initial);
   const [open, setOpen] = useState(false);
@@ -1378,6 +1383,30 @@ function EmployeeDialog({
                       value={form.gradeCategory || form.grade_category || ""}
                       onChange={(e) => setForm({ ...form, gradeCategory: e.target.value })}
                     />
+                  </Field>
+                  <Field label="Role">
+                    <Select
+                      value={String(form.dynamicRole ?? form.dynamic_role ?? "none")}
+                      onValueChange={(v) =>
+                        setForm({
+                          ...form,
+                          dynamicRole: v === "none" ? null : Number(v),
+                          dynamic_role: v === "none" ? null : Number(v),
+                        })
+                      }
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select Role" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="none">None</SelectItem>
+                        {((Route.useLoaderData() as any)?.roles || []).map((r: any) => (
+                          <SelectItem key={r.id} value={String(r.id)}>
+                            {r.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </Field>
                 </div>
               </div>

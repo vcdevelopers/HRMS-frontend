@@ -2284,6 +2284,7 @@ function AttendanceSettingsTab() {
     wfhEmployees: string[];
     isSundayWorking: boolean;
     splitShiftIncompletePolicy: string;
+    maxRegularizationsPerMonth: number;
   }>({
     maxLateMinutes: 15,
     halfDayHours: 4.0,
@@ -2295,6 +2296,7 @@ function AttendanceSettingsTab() {
     wfhEmployees: [],
     isSundayWorking: false,
     splitShiftIncompletePolicy: "Half Day",
+    maxRegularizationsPerMonth: 0,
   });
 
   const [loading, setLoading] = useState(false);
@@ -2357,6 +2359,7 @@ function AttendanceSettingsTab() {
           ),
           isSundayWorking: p.isSundayWorking === true || p.is_sunday_working === true,
           splitShiftIncompletePolicy: p.splitShiftIncompletePolicy || p.split_shift_incomplete_policy || "Half Day",
+          maxRegularizationsPerMonth: p.maxRegularizationsPerMonth ?? p.max_regularizations_per_month ?? 0,
         });
       } else {
         // No policy found for this scope, reset to defaults
@@ -2372,6 +2375,7 @@ function AttendanceSettingsTab() {
           wfhEmployees: [],
           isSundayWorking: false,
           splitShiftIncompletePolicy: "Half Day",
+          maxRegularizationsPerMonth: 0,
         });
       }
     } catch (e) {
@@ -2398,6 +2402,8 @@ function AttendanceSettingsTab() {
         isSundayWorking: formData.isSundayWorking,
         split_shift_incomplete_policy: formData.splitShiftIncompletePolicy,
         splitShiftIncompletePolicy: formData.splitShiftIncompletePolicy,
+        max_regularizations_per_month: formData.maxRegularizationsPerMonth,
+        maxRegularizationsPerMonth: formData.maxRegularizationsPerMonth,
       };
       if (selectedEmployeeId) {
         payload.employee = selectedEmployeeId;
@@ -2688,20 +2694,7 @@ function AttendanceSettingsTab() {
               Time Rules
             </h4>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
-              <div className="space-y-2">
-                <Label>Max Late Minutes Allowed</Label>
-                <Input
-                  type="number"
-                  value={formData.maxLateMinutes}
-                  onChange={(e) =>
-                    setFormData({ ...formData, maxLateMinutes: parseInt(e.target.value) || 0 })
-                  }
-                />
-                <p className="text-xs text-muted-foreground">
-                  Grace period before a punch is marked as late.
-                </p>
-              </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
 
               <div className="space-y-2">
                 <Label>Half Day Threshold (Hours)</Label>
@@ -2728,19 +2721,20 @@ function AttendanceSettingsTab() {
               </div>
 
               <div className="space-y-2">
-                <Label>OT Applies After (Hours)</Label>
+                <Label>Max Regularizations / Month</Label>
                 <Input
                   type="number"
-                  step="0.5"
-                  value={formData.otApplicableAfterHours}
+                  min={0}
+                  value={formData.maxRegularizationsPerMonth}
                   onChange={(e) =>
-                    setFormData({
-                      ...formData,
-                      otApplicableAfterHours: parseFloat(e.target.value) || 0,
-                    })
+                    setFormData({ ...formData, maxRegularizationsPerMonth: parseInt(e.target.value) || 0 })
                   }
                 />
+                <p className="text-xs text-muted-foreground">
+                  Limit per employee per month (0 = unlimited).
+                </p>
               </div>
+
             </div>
           </div>
 
@@ -3912,6 +3906,14 @@ function LeaveSettingsTab() {
     exception_month: 3,
     is_saturday_working: false,
     require_full_attendance_for_al: true,
+    min_present_days_for_al: 20,
+    require_full_shift_for_al: true,
+    monthly_al_accrual_rate: 1.0,
+    min_al_balance_to_claim: 0,
+    late_leave_notice_enabled: false,
+    late_leave_notice_hours: 12,
+    late_leave_penalty_amount: 750,
+    late_leave_applicable_codes: "AL,LOP",
   });
 
   const months = [
@@ -3941,6 +3943,14 @@ function LeaveSettingsTab() {
           exception_month: res.exceptionMonth ?? res.exception_month ?? 3,
           is_saturday_working: res.isSaturdayWorking === true || res.is_saturday_working === true || res.isSaturdayWorking === "true" || res.is_saturday_working === "true" || res.isSaturdayWorking === "True" || res.is_saturday_working === "True",
           require_full_attendance_for_al: res.requireFullAttendanceForAl === true || res.require_full_attendance_for_al === true || res.requireFullAttendanceForAl === "true" || res.require_full_attendance_for_al === "true" || res.requireFullAttendanceForAl === "True" || res.require_full_attendance_for_al === "True" || (res.requireFullAttendanceForAl === undefined && res.require_full_attendance_for_al === undefined),
+          min_present_days_for_al: res.minPresentDaysForAl ?? res.min_present_days_for_al ?? 20,
+          require_full_shift_for_al: res.requireFullShiftForAl !== false && res.require_full_shift_for_al !== false,
+          monthly_al_accrual_rate: Number(res.monthlyAlAccrualRate ?? res.monthly_al_accrual_rate ?? 1.0),
+          min_al_balance_to_claim: Number(res.minAlBalanceToClaim ?? res.min_al_balance_to_claim ?? 0),
+          late_leave_notice_enabled: Boolean(res.lateLeaveNoticeEnabled ?? res.late_leave_notice_enabled),
+          late_leave_notice_hours: Number(res.lateLeaveNoticeHours ?? res.late_leave_notice_hours ?? 12),
+          late_leave_penalty_amount: Number(res.lateLeavePenaltyAmount ?? res.late_leave_penalty_amount ?? 750),
+          late_leave_applicable_codes: res.lateLeaveApplicableCodes ?? res.late_leave_applicable_codes ?? "AL,LOP",
         });
       })
       .catch(() => toast.error("Failed to load leave settings"))
@@ -3961,6 +3971,14 @@ function LeaveSettingsTab() {
           exception_month: res.exceptionMonth ?? res.exception_month ?? 3,
           is_saturday_working: res.isSaturdayWorking === true || res.is_saturday_working === true || res.isSaturdayWorking === "true" || res.is_saturday_working === "true" || res.isSaturdayWorking === "True" || res.is_saturday_working === "True",
           require_full_attendance_for_al: res.requireFullAttendanceForAl === true || res.require_full_attendance_for_al === true || res.requireFullAttendanceForAl === "true" || res.require_full_attendance_for_al === "true" || res.requireFullAttendanceForAl === "True" || res.require_full_attendance_for_al === "True" || (res.requireFullAttendanceForAl === undefined && res.require_full_attendance_for_al === undefined),
+          min_present_days_for_al: res.minPresentDaysForAl ?? res.min_present_days_for_al ?? 20,
+          require_full_shift_for_al: res.requireFullShiftForAl !== false && res.require_full_shift_for_al !== false,
+          monthly_al_accrual_rate: Number(res.monthlyAlAccrualRate ?? res.monthly_al_accrual_rate ?? 1.0),
+          min_al_balance_to_claim: Number(res.minAlBalanceToClaim ?? res.min_al_balance_to_claim ?? 0),
+          late_leave_notice_enabled: Boolean(res.lateLeaveNoticeEnabled ?? res.late_leave_notice_enabled),
+          late_leave_notice_hours: Number(res.lateLeaveNoticeHours ?? res.late_leave_notice_hours ?? 12),
+          late_leave_penalty_amount: Number(res.lateLeavePenaltyAmount ?? res.late_leave_penalty_amount ?? 750),
+          late_leave_applicable_codes: res.lateLeaveApplicableCodes ?? res.late_leave_applicable_codes ?? "AL,LOP",
         });
       })
       .catch(() => toast.error("Failed to update leave settings"))
@@ -4027,6 +4045,91 @@ function LeaveSettingsTab() {
               <p className="text-xs text-muted-foreground mt-1 ml-11">
                 If unchecked, employees can earn their monthly Annual Leave even if they had intentional absences.
               </p>
+            </div>
+            <div className="grid grid-cols-2 gap-3 pt-2 border-t">
+              <div className="space-y-1.5">
+                <Label className="text-xs">Min Present Days / Month for AL</Label>
+                <Input
+                  type="number"
+                  min={0}
+                  max={31}
+                  value={form.min_present_days_for_al}
+                  onChange={(e) => setForm({ ...form, min_present_days_for_al: Number(e.target.value) })}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs">Monthly AL Accrual Rate (e.g. 1.25)</Label>
+                <Input
+                  type="number"
+                  step="0.05"
+                  min={0}
+                  value={form.monthly_al_accrual_rate}
+                  onChange={(e) => setForm({ ...form, monthly_al_accrual_rate: Number(e.target.value) })}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs">Min AL Balance Slab to Claim</Label>
+                <Input
+                  type="number"
+                  step="0.5"
+                  min={0}
+                  value={form.min_al_balance_to_claim}
+                  onChange={(e) => setForm({ ...form, min_al_balance_to_claim: Number(e.target.value) })}
+                />
+              </div>
+              <div className="flex items-center gap-2 pt-5">
+                <Switch
+                  id="require_full_shift_for_al"
+                  checked={form.require_full_shift_for_al}
+                  onCheckedChange={(checked) => setForm({ ...form, require_full_shift_for_al: checked })}
+                />
+                <Label htmlFor="require_full_shift_for_al" className="text-xs cursor-pointer">
+                  Require Full Shift (Exclude Half Day)
+                </Label>
+              </div>
+            </div>
+            <div className="pt-3 border-t space-y-3">
+              <div className="flex items-center justify-between">
+                <div>
+                  <Label className="text-xs font-semibold">Late Leave Notice Auto-Penalty</Label>
+                  <p className="text-[11px] text-muted-foreground">
+                    Auto-creates penalty memo (for enabled sites) if applied too late before shift start.
+                  </p>
+                </div>
+                <Switch
+                  checked={form.late_leave_notice_enabled}
+                  onCheckedChange={(checked) => setForm({ ...form, late_leave_notice_enabled: checked })}
+                />
+              </div>
+              {form.late_leave_notice_enabled && (
+                <div className="grid grid-cols-3 gap-2">
+                  <div className="space-y-1">
+                    <Label className="text-[11px]">Min Notice (Hrs)</Label>
+                    <Input
+                      type="number"
+                      step="0.5"
+                      value={form.late_leave_notice_hours}
+                      onChange={(e) => setForm({ ...form, late_leave_notice_hours: Number(e.target.value) })}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-[11px]">Penalty (₹)</Label>
+                    <Input
+                      type="number"
+                      value={form.late_leave_penalty_amount}
+                      onChange={(e) => setForm({ ...form, late_leave_penalty_amount: Number(e.target.value) })}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-[11px]">Leave Codes</Label>
+                    <Input
+                      value={form.late_leave_applicable_codes}
+                      onChange={(e) => setForm({ ...form, late_leave_applicable_codes: e.target.value })}
+                      placeholder="AL,LOP"
+                    />
+                  </div>
+                </div>
+              )}
             </div>
           </div>
 

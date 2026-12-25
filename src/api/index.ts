@@ -528,6 +528,10 @@ export const disciplinaryMemosApi = {
     apiCall(`/api/payroll/disciplinary-memos/${id}/`, "PATCH", data),
   waive: async (id: number | string): Promise<any> =>
     apiCall(`/api/payroll/disciplinary-memos/${id}/waive/`, "POST"),
+  requestWaiver: async (id: number | string, formData: FormData): Promise<any> =>
+    apiCall(`/api/payroll/disciplinary-memos/${id}/request-waiver/`, "POST", formData),
+  reviewWaiver: async (id: number | string, action: "approve" | "reject", notes?: string): Promise<any> =>
+    apiCall(`/api/payroll/disciplinary-memos/${id}/review-waiver/`, "POST", { action, notes: notes || "" }),
   cancel: async (id: number | string): Promise<any> =>
     apiCall(`/api/payroll/disciplinary-memos/${id}/cancel/`, "POST"),
   delete: async (id: number | string): Promise<any> =>
@@ -729,10 +733,13 @@ export const payrollApi = {
     const qForm = form ? `&form=${encodeURIComponent(form)}` : "";
     return apiCall(`/payroll/compliance/generate_return/?category=${encodeURIComponent(category)}${qForm}`, "GET", undefined, true);
   },
-  getPreview: async (params: { period: string; entity?: string; include_leaves_encashment?: boolean }) => {
+  getPreview: async (params: { period: string; entity?: string; include_leaves_encashment?: boolean; period_start?: string; period_end?: string; reset?: boolean }) => {
     let qs = `?period=${encodeURIComponent(params.period)}&_t=${Date.now()}`;
     if (params.entity) qs += `&entity=${encodeURIComponent(params.entity)}`;
     if (params.include_leaves_encashment) qs += `&include_leaves_encashment=true`;
+    if (params.period_start) qs += `&period_start=${encodeURIComponent(params.period_start)}`;
+    if (params.period_end) qs += `&period_end=${encodeURIComponent(params.period_end)}`;
+    if (params.reset) qs += `&reset=true`;
     return apiCall(`/payroll/preview/${qs}`);
   },
   validatePrerequisites: async (payload: { entity_ids?: string[] | number[]; entity?: string | number; period?: string }): Promise<any> => {
