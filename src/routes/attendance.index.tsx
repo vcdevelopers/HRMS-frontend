@@ -483,6 +483,8 @@ function AttendancePage() {
           {
             key: "date",
             header: "Date",
+            sortable: true,
+            accessor: (r) => r.attendance_date || r.attendanceDate || "",
             noExport: true,
             render: (r) =>
               new Date(r.attendance_date || r.attendanceDate).toLocaleDateString(undefined, {
@@ -500,6 +502,7 @@ function AttendancePage() {
           {
             key: "emp",
             header: "Employee",
+            sortable: true,
             noExport: true,
             accessor: (r) =>
               `${r.full_name || r.fullName || r.employee_name || r.employeeName} (${r.employee_code || r.employeeCode})`,
@@ -618,6 +621,7 @@ function AttendancePage() {
           {
             key: "hours",
             header: "Total Hrs",
+            sortable: true,
             noExport: true,
             render: (r) => {
               const val = r.total_work_hours || r.totalWorkHours;
@@ -630,6 +634,7 @@ function AttendancePage() {
           {
             key: "ot_hours_ui",
             header: "OT Hrs",
+            sortable: true,
             noExport: true,
             render: (r) => {
               const ot = Number(r.overtime_hours || r.overtimeHours || 0);
@@ -727,6 +732,7 @@ function AttendancePage() {
           {
             key: "status",
             header: "Status",
+            sortable: true,
             noExport: true,
             accessor: (r) => r.attendance_status || r.attendanceStatus || "",
             render: (r) => (

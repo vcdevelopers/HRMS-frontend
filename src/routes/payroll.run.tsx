@@ -672,11 +672,20 @@ function OneClickPanel({
   const [pct, setPct] = useState(0);
   const [logs, setLogs] = useState<string[]>([]);
   const ref = useRef<HTMLDivElement>(null);
-  const [period, setPeriod] = useState(searchPeriod || "2026-06");
-  const [cutoff, setCutoff] = useState(`${searchPeriod || "2026-06"}-25`);
+  const currentMonth = useMemo(() => new Date().toISOString().slice(0, 7), []);
+  const [period, setPeriod] = useState(searchPeriod || currentMonth);
+  const [cutoff, setCutoff] = useState(() => {
+    const p = searchPeriod || new Date().toISOString().slice(0, 7);
+    const maxD = new Date(Number(p.split("-")[0]), Number(p.split("-")[1]), 0).getDate();
+    return `${p}-${String(Math.min(25, maxD)).padStart(2, "0")}`;
+  });
   const [useCustomRange, setUseCustomRange] = useState(false);
-  const [periodStart, setPeriodStart] = useState(`${searchPeriod || "2026-06"}-01`);
-  const [periodEnd, setPeriodEnd] = useState(`${searchPeriod || "2026-06"}-30`);
+  const [periodStart, setPeriodStart] = useState(`${searchPeriod || new Date().toISOString().slice(0, 7)}-01`);
+  const [periodEnd, setPeriodEnd] = useState(() => {
+    const p = searchPeriod || new Date().toISOString().slice(0, 7);
+    const maxD = new Date(Number(p.split("-")[0]), Number(p.split("-")[1]), 0).getDate();
+    return `${p}-${String(maxD).padStart(2, "0")}`;
+  });
   const [selectedEntities, setSelectedEntities] = useState<string[]>(() =>
     entities.map((e: any) => String(e.id)),
   );
@@ -730,11 +739,16 @@ function OneClickPanel({
   }, [selectedEntities, verificationMap]);
 
   const PERIOD_OPTIONS = useMemo(() => {
-    const base = ["2026-04", "2026-05", "2026-06", "2026-07", "2026-08", "2026-09", "2026-10", "2026-11", "2026-12"];
-    if (period && !base.includes(period)) {
-      return [period, ...base];
+    const now = new Date();
+    const list: string[] = [];
+    for (let offset = -8; offset <= 1; offset++) {
+      const d = new Date(now.getFullYear(), now.getMonth() + offset, 1);
+      list.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`);
     }
-    return base;
+    if (period && !list.includes(period)) {
+      list.unshift(period);
+    }
+    return list;
   }, [period]);
 
   useEffect(() => {
@@ -938,12 +952,11 @@ function OneClickPanel({
     if (onConfirmChange) onConfirmChange(true);
     setIsLoadingPreview(true);
     try {
-      const entityParam =
-        selectedEntities.length === entities.length ? "__all__" : selectedEntities.join(",");
+      const entityParam = selectedEntities.length > 0 ? selectedEntities.join(",") : undefined;
       const effectivePeriod = useCustomRange && periodEnd ? periodEnd.slice(0, 7) : period;
       const res = await payrollApi.getPreview({
         period: effectivePeriod,
-        entity: entityParam === "__all__" ? undefined : entityParam,
+        entity: entityParam,
         include_leaves_encashment: includeLeaves,
         period_start: useCustomRange ? periodStart : undefined,
         period_end: useCustomRange ? periodEnd : undefined,
@@ -1140,8 +1153,8 @@ function OneClickPanel({
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="__all__">All Entities</SelectItem>
-                  {previewData.map((d) => (
-                    <SelectItem key={d.entity} value={d.entity}>
+                  {previewData.map((d, idx) => (
+                    <SelectItem key={d.entity_id ?? `${d.entity}-${idx}`} value={d.entity}>
                       {d.entity}
                     </SelectItem>
                   ))}
@@ -1182,11 +1195,10 @@ function OneClickPanel({
                   onClick={async () => {
                     setIsLoadingPreview(true);
                     try {
-                      const entityParam =
-                        selectedEntities.length === entities.length ? "__all__" : selectedEntities.join(",");
+                      const entityParam = selectedEntities.length > 0 ? selectedEntities.join(",") : undefined;
                       const res = await payrollApi.getPreview({
                         period: useCustomRange && periodEnd ? periodEnd.slice(0, 7) : period,
-                        entity: entityParam === "__all__" ? undefined : entityParam,
+                        entity: entityParam,
                         include_leaves_encashment: includeLeaves,
                         period_start: useCustomRange ? periodStart : undefined,
                         period_end: useCustomRange ? periodEnd : undefined,
@@ -2264,8 +2276,8 @@ function ConfirmRow({ label, value }: { label: string; value: string }) {
 function WizardPanel({ canViewConfidential }: { canViewConfidential?: boolean }) {
   const { employees } = Route.useLoaderData();
   const [step, setStep] = useState(0);
-  const [cutoff, setCutoff] = useState("2026-06-25");
-  const [period, setPeriod] = useState("2026-06");
+  const [cutoff, setCutoff] = useState(`${new Date().toISOString().slice(0, 7)}-25`);
+  const [period, setPeriod] = useState(new Date().toISOString().slice(0, 7));
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [approved, setApproved] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
