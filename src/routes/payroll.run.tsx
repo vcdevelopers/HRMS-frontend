@@ -639,10 +639,35 @@ function AttendanceVerificationModal({
 const STEPS = ["Cutoff", "Validate Inputs", "Calculate", "Review", "Approve & Disburse"];
 
 function getLastDayOfMonth(periodStr: string): string {
-  if (!periodStr) return "";
+  if (!periodStr || !periodStr.includes("-")) return "";
   const [year, month] = periodStr.split("-").map(Number);
   const lastDay = new Date(year, month, 0).getDate();
   return `${periodStr}-${String(lastDay).padStart(2, "0")}`;
+}
+
+function getCustomCycleInfo(startStr: string, endStr: string) {
+  if (!startStr || !endStr) {
+    return { inclusiveDays: 0, error: "Please select both From Date and To Date." };
+  }
+  const [sy, sm, sd] = startStr.split("-").map(Number);
+  const [ey, em, ed] = endStr.split("-").map(Number);
+  if (!sy || !sm || !sd || !ey || !em || !ed) {
+    return { inclusiveDays: 0, error: "Please select valid dates." };
+  }
+  const startUtc = Date.UTC(sy, sm - 1, sd);
+  const endUtc = Date.UTC(ey, em - 1, ed);
+  const diffDays = Math.round((endUtc - startUtc) / 86400000);
+  if (diffDays < 0) {
+    return { inclusiveDays: 0, error: "To Date cannot be earlier than From Date." };
+  }
+  const inclusiveDays = diffDays + 1;
+  if (inclusiveDays > 31) {
+    return {
+      inclusiveDays,
+      error: `Selected range is ${inclusiveDays} days (${startStr} to ${endStr} inclusive) — maximum allowed is 31 days.`,
+    };
+  }
+  return { inclusiveDays, error: null };
 }
 
 function OneClickPanel({
@@ -932,19 +957,9 @@ function OneClickPanel({
 
   const handleReviewAndRun = async () => {
     if (useCustomRange) {
-      if (!periodStart || !periodEnd) {
-        toast.error("Please select both From Date and To Date for the custom pay period.");
-        return;
-      }
-      const diffDays = Math.round(
-        (new Date(periodEnd).getTime() - new Date(periodStart).getTime()) / 86400000,
-      );
-      if (diffDays < 0) {
-        toast.error("To Date must be on or after From Date.");
-        return;
-      }
-      if (diffDays > 31) {
-        toast.error("Custom pay period cannot exceed 31 days (e.g., Oct 25 to Nov 25).");
+      const cycleInfo = getCustomCycleInfo(periodStart, periodEnd);
+      if (cycleInfo.error) {
+        toast.error(cycleInfo.error);
         return;
       }
     }
@@ -1615,7 +1630,7 @@ function OneClickPanel({
                     label={useCustomRange ? "Custom Pay Period" : "Month"}
                     value={
                       useCustomRange && periodStart && periodEnd
-                        ? `${periodStart} → ${periodEnd} (${Math.min(31, Math.round((new Date(periodEnd).getTime() - new Date(periodStart).getTime()) / 86400000) + 1)} days)`
+                        ? `${periodStart} → ${periodEnd} (${getCustomCycleInfo(periodStart, periodEnd).inclusiveDays} days)`
                         : `${new Date(period + "-01").toLocaleString("en-US", { month: "short" })} (${new Date(parseInt(period.split("-")[0]), parseInt(period.split("-")[1]), 0).getDate()} days)`
                     }
                   />
@@ -1937,7 +1952,7 @@ function OneClickPanel({
                   <div>
                     <Label className="text-xs font-semibold">Custom Pay Period Date Range (Max 31 Days)</Label>
                     <p className="text-[11px] text-muted-foreground">
-                      Optional cycle override (e.g., Oct 25 to Nov 25). Maximum allowed span is 31 days.
+                      Optional cycle override (e.g., Oct 26 to Nov 25 = 31 days). Maximum allowed is 31 inclusive days.
                     </p>
                   </div>
                   <Switch
@@ -1951,10 +1966,8 @@ function OneClickPanel({
                   />
                 </div>
                 {useCustomRange && (() => {
-                  const diffDays = periodStart && periodEnd
-                    ? Math.round((new Date(periodEnd).getTime() - new Date(periodStart).getTime()) / 86400000)
-                    : 0;
-                  const isInvalid = !periodStart || !periodEnd || diffDays < 0 || diffDays > 31;
+                  const cycleInfo = getCustomCycleInfo(periodStart, periodEnd);
+                  const isInvalid = Boolean(cycleInfo.error);
                   return (
                     <div className="space-y-2 pt-1">
                       <div className="grid grid-cols-2 gap-3">
@@ -1984,11 +1997,9 @@ function OneClickPanel({
                         </div>
                       </div>
                       <div className={`text-[11px] font-medium ${isInvalid ? "text-rose-600" : "text-emerald-700"}`}>
-                        {diffDays < 0
-                          ? "To Date cannot be earlier than From Date."
-                          : diffDays > 31
-                            ? `Selected span is ${diffDays} days — maximum allowed is 31 days.`
-                            : `Selected cycle: ${periodStart} to ${periodEnd} (${diffDays} days span)`}
+                        {cycleInfo.error
+                          ? cycleInfo.error
+                          : `Selected cycle: ${periodStart} to ${periodEnd} (${cycleInfo.inclusiveDays} days)`}
                       </div>
                     </div>
                   );
@@ -2129,6 +2140,7 @@ function OneClickPanel({
               size="lg"
               className="h-14 text-base px-8 gap-2 w-full sm:w-auto"
               onClick={handleReviewAndRun}
+              disabled={useCustomRange && Boolean(getCustomCycleInfo(periodStart, periodEnd).error)}
             >
               <Rocket className="h-5 w-5" />
               Review & Run Payroll
