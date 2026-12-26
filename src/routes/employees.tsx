@@ -793,6 +793,7 @@ function EmployeeDialog({
     uan: "",
     esi: "",
     bankName: "",
+    bankAccountHolderName: "",
     bankAccount: "",
     ifsc: "",
     address: "",
@@ -820,6 +821,7 @@ function EmployeeDialog({
       tdsRate: emp.tdsRate ?? emp.tds_rate ?? 10,
       tdsLowerDeductionCert: emp.tdsLowerDeductionCert || emp.tds_lower_deduction_cert || "",
       pfApplicable: emp.pfApplicable ?? emp.pf_applicable ?? false,
+      bankAccountHolderName: emp.bankAccountHolderName || emp.bank_account_holder_name || "",
     };
   };
 
@@ -930,6 +932,7 @@ function EmployeeDialog({
   );
 
   const searchParams = Route.useSearch();
+  const { roles = [] } = (Route.useLoaderData() as any) || {};
 
   useEffect(() => {
     const tabParam = searchParams.tab;
@@ -1400,7 +1403,7 @@ function EmployeeDialog({
                       </SelectTrigger>
                       <SelectContent>
                         <SelectItem value="none">None</SelectItem>
-                        {((Route.useLoaderData() as any)?.roles || []).map((r: any) => (
+                        {roles.map((r: any) => (
                           <SelectItem key={r.id} value={String(r.id)}>
                             {r.name}
                           </SelectItem>
@@ -1745,6 +1748,15 @@ function EmployeeDialog({
                   </Field>
                   <div className="col-span-2 border-t pt-4 font-medium text-sm text-muted-foreground">
                     Bank Details
+                  </div>
+                  <div className="col-span-2">
+                    <Field label="Name as per Bank Account">
+                      <Input
+                        placeholder="Full name printed on bank passbook / account"
+                        value={form.bankAccountHolderName || ""}
+                        onChange={(e) => setForm({ ...form, bankAccountHolderName: e.target.value })}
+                      />
+                    </Field>
                   </div>
                   <Field label="Bank Name">
                     <Input

@@ -271,6 +271,461 @@ interface MissingEmployeeItem {
   missing_ctc?: boolean;
 }
 
+function buildEffectiveBreakdown(emp: any, isLiveEdited: boolean, canViewConfidential: boolean) {
+  const base = emp?.calculationBreakdown || emp?.calculation_breakdown || null;
+  const totalDays = Number(emp?.totalDays ?? base?.attendance?.workingDays ?? 30) || 30;
+  const daysPaid = Number(emp?.daysPaid ?? base?.attendance?.payableDays ?? 0);
+  const presentDays = Number(emp?.presentDays ?? base?.attendance?.workedDays ?? 0);
+  const leaves = Number(emp?.leaves ?? base?.attendance?.paidLeaves ?? 0);
+  const lopDays = Number(emp?.lopDays ?? base?.attendance?.lopDays ?? 0);
+  const halfDays = Number(emp?.halfDays ?? base?.attendance?.halfDays ?? 0);
+  const latePenalties = Number(emp?.latePenalties ?? base?.attendance?.latePenaltyDays ?? 0);
+  const offAndHolidays = Number(base?.attendance?.offAndHolidays ?? Math.max(0, daysPaid - presentDays - leaves + latePenalties));
+  const unpaidDays = Math.max(0, Math.round((totalDays - daysPaid) * 100) / 100);
+  const ratio = totalDays > 0 ? daysPaid / totalDays : 1;
+
+  if (!base || isLiveEdited) {
+    const baseRatio = base?.attendance?.prorationRatio || 1;
+    const baseEarnings = (base?.baseEarnings || []).map((row: any) => {
+      const fullRate = Number(row.actualAmount ?? 0);
+      const earned = Math.round(fullRate * ratio * 100) / 100;
+      return {
+        ...row,
+        actualAmount: fullRate,
+        earnedAmount: earned,
+        difference: Math.round((earned - fullRate) * 100) / 100,
+        reason: isLiveEdited
+          ? `Live edited proration (${daysPaid}/${totalDays} payable days)`
+          : row.reason,
+      };
+    });
+
+    const additions: any[] = [];
+    const otAmt = Number(emp?.overtimePay || 0);
+    if (otAmt > 0 || Number(emp?.ot || 0) > 0) {
+      additions.push({
+        name: "Overtime Allowance",
+        amount: otAmt,
+        reason: `${Number(emp?.ot || 0)} OT hr(s) × ${emp?.otMultiplier ?? 1}× shift multiplier`,
+      });
+    }
+    if (Number(emp?.reimbursement || 0) > 0) {
+      additions.push({
+        name: "Reimbursement",
+        amount: Number(emp.reimbursement),
+        reason: isLiveEdited ? "Live edited reimbursement settlement" : "Approved expense reimbursements",
+      });
+    }
+    if (Number(emp?.incentive || 0) > 0) {
+      additions.push({
+        name: "Variable Bonus / Incentive",
+        amount: Number(emp.incentive),
+        reason: isLiveEdited ? "Live edited bonus/incentive" : "Configured employee bonus/incentive",
+      });
+    }
+    if (Number(emp?.arrears || 0) > 0) {
+      additions.push({
+        name: "Retroactive Arrears",
+        amount: Number(emp.arrears),
+        reason: isLiveEdited ? "Live edited arrears adjustment" : "Approved retroactive arrears",
+      });
+    }
+
+    const actualBase = baseEarnings.reduce((s: number, r: any) => s + Number(r.actualAmount || 0), 0)
+      || (Number(emp?.currentSalary || 0) / 12);
+    const earnedBase = baseEarnings.reduce((s: number, r: any) => s + Number(r.earnedAmount || 0), 0)
+      || Math.max(0, Number(emp?.totalAmount || 0) - additions.reduce((s, a) => s + Number(a.amount || 0), 0));
+    const lopLoss = Math.max(0, Math.round((actualBase - earnedBase) * 100) / 100);
+
+    const deductions: any[] = [];
+    if (lopLoss > 0) {
+      deductions.push({
+        name: "LOP / Attendance Proration Reduction",
+        category: "Attendance / Proration",
+        isProrationLoss: true,
+        amount: lopLoss,
+        reason: `Monthly base reduced for ${unpaidDays} unpaid day(s) out of ${totalDays} (${daysPaid}/${totalDays} payable). Already reflected in Earned earnings.`,
+      });
+    }
+    const existingDeds = (base?.deductions || []).filter((d: any) => !d.isProrationLoss);
+    if (existingDeds.length > 0 && !isLiveEdited) {
+      deductions.push(...existingDeds);
+    } else {
+      if (Number(emp?.pf || 0) > 0) {
+        deductions.push({
+          name: "Provident Fund (PF)",
+          category: "Statutory",
+          amount: Number(emp.pf),
+          reason: isLiveEdited ? "Live edited / prorated Employee PF deduction" : "Employee statutory PF contribution",
+        });
+      }
+      if (Number(emp?.pt || 0) > 0) {
+        deductions.push({
+          name: "Professional Tax (PT)",
+          category: "Statutory",
+          amount: Number(emp.pt),
+          reason: "State Professional Tax deduction",
+        });
+      }
+      const otherDed = Math.max(0, Math.round((Number(emp?.deduction || 0) - Number(emp?.pf || 0) - Number(emp?.pt || 0)) * 100) / 100);
+      if (otherDed > 0) {
+        for (const d of existingDeds) {
+          const nm = (d.name || "").toUpperCase();
+          if (!nm.includes("PF") && !nm.includes("PROVIDENT") && !nm.includes("PT") && !nm.includes("PROFESSIONAL TAX")) {
+            deductions.push(d);
+          }
+        }
+        const coveredOther = existingDeds
+          .filter((d: any) => {
+            const nm = (d.name || "").toUpperCase();
+            return !nm.includes("PF") && !nm.includes("PROVIDENT") && !nm.includes("PT") && !nm.includes("PROFESSIONAL TAX");
+          })
+          .reduce((s: number, d: any) => s + Number(d.amount || 0), 0);
+        if (Math.abs(otherDed - coveredOther) > 0.5) {
+          deductions.push({
+            name: "Other Deductions (TDS / Memos / Loans / NPS)",
+            category: "Payroll Deductions",
+            amount: otherDed,
+            reason: "Combined statutory tax, memo, loan, advance, or NPS deductions",
+          });
+        }
+      }
+    }
+
+    const reasons: string[] = [];
+    if (isLiveEdited) reasons.push("Updated dynamically from inline Review & Run Payroll edits.");
+    if (presentDays === 0 && leaves === 0) {
+      reasons.push("0 worked days and 0 paid leaves recorded (0 Payable Days).");
+    } else {
+      reasons.push(`Worked ${presentDays} day(s), Off/Holidays ${offAndHolidays} day(s), Paid Leaves ${leaves} day(s).`);
+      if (halfDays > 0) reasons.push(`Half Days: ${halfDays} (${halfDays * 0.5} day reduction).`);
+      if (latePenalties > 0) reasons.push(`Late Penalty: ${latePenalties} day(s) deducted.`);
+      if (lopDays > 0) reasons.push(`Approved LOP Leaves: ${lopDays} day(s).`);
+      if (unpaidDays > 0) reasons.push(`Total unpaid days: ${unpaidDays} out of ${totalDays}.`);
+    }
+
+    return {
+      attendance: {
+        workingDays: totalDays,
+        workedDays: presentDays,
+        halfDays,
+        paidLeaves: leaves,
+        lopDays,
+        lateCount: base?.attendance?.lateCount ?? Math.round(latePenalties * 6),
+        latePenaltyDays: latePenalties,
+        offAndHolidays,
+        payableDays: daysPaid,
+        unpaidDays,
+        prorationRatio: ratio,
+        reasons,
+      },
+      summary: {
+        monthlyCtc: canViewConfidential ? Math.round((Number(emp?.currentSalary || 0) / 12) * 100) / 100 : null,
+        actualBaseEarnings: canViewConfidential ? Math.round(actualBase * 100) / 100 : null,
+        earnedBaseEarnings: canViewConfidential ? Math.round(earnedBase * 100) / 100 : null,
+        lopProrationLoss: canViewConfidential ? lopLoss : null,
+        totalAdditions: canViewConfidential ? Math.round(additions.reduce((s, a) => s + Number(a.amount || 0), 0) * 100) / 100 : null,
+        grossEarnings: canViewConfidential ? Number(emp?.totalAmount || 0) : null,
+        totalDeductions: canViewConfidential ? Number(emp?.deduction || 0) : null,
+        netPay: canViewConfidential ? Number(emp?.payableSalary || 0) : null,
+      },
+      baseEarnings: canViewConfidential ? baseEarnings : baseEarnings.map((b: any) => ({ ...b, actualAmount: null, earnedAmount: null, difference: null })),
+      additions: canViewConfidential ? additions : additions.map((a: any) => ({ ...a, amount: null })),
+      deductions: canViewConfidential ? deductions : deductions.map((d: any) => ({ ...d, amount: null })),
+      notes: base?.notes || [],
+      _baseRatio: baseRatio,
+    };
+  }
+
+  return base;
+}
+
+function SalaryBreakdownModal({
+  emp,
+  isOpen,
+  onClose,
+  periodLabel,
+  isLiveEdited,
+  canViewConfidential,
+}: {
+  emp: any;
+  isOpen: boolean;
+  onClose: () => void;
+  periodLabel: string;
+  isLiveEdited: boolean;
+  canViewConfidential: boolean;
+}) {
+  if (!emp) return null;
+  const bd = buildEffectiveBreakdown(emp, isLiveEdited, canViewConfidential);
+  const att = bd.attendance || {};
+  const sum = bd.summary || {};
+  const money = (val: any) => {
+    if (!canViewConfidential || val === null || val === undefined) return "xxxx";
+    return fmtINR(Number(val));
+  };
+
+  return (
+    <Dialog open={isOpen} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+        <DialogHeader>
+          <div className="flex flex-wrap items-start justify-between gap-3 pr-6">
+            <div>
+              <DialogTitle className="text-lg font-semibold flex items-center gap-2">
+                <Eye className="h-5 w-5 text-primary" />
+                Salary Calculation &amp; Reason Breakdown
+                {isLiveEdited && (
+                  <Badge variant="outline" className="text-[10px] border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300">
+                    Live Edited Preview
+                  </Badge>
+                )}
+              </DialogTitle>
+              <DialogDescription className="text-xs mt-1">
+                <span className="font-semibold text-foreground">{emp.name}</span>
+                {emp.code ? ` (${emp.code})` : ""} • {emp.entity || "—"} • {emp.department || "General"} • Cycle:{" "}
+                <span className="font-medium text-foreground">{periodLabel}</span>
+              </DialogDescription>
+              {(emp.bankName || emp.bankAccountHolderName || emp.acNo) && (
+                <div className="text-[11px] text-muted-foreground mt-1">
+                  Bank: <span className="font-medium text-foreground">{emp.bankName || "—"}</span>
+                  {emp.bankAccountHolderName ? (
+                    <> • Account Name: <span className="font-medium text-foreground">{emp.bankAccountHolderName}</span></>
+                  ) : null}
+                  {emp.acNo ? <> • A/C: <span className="font-mono">{emp.acNo}</span></> : null}
+                </div>
+              )}
+            </div>
+            <div className="text-right bg-emerald-500/10 border border-emerald-500/25 rounded-lg px-3.5 py-2">
+              <div className="text-[10px] uppercase tracking-wider font-semibold text-emerald-700 dark:text-emerald-300">
+                Net Payable Salary
+              </div>
+              <div className="text-lg font-bold font-mono text-emerald-700 dark:text-emerald-300">
+                {money(sum.netPay)}
+              </div>
+            </div>
+          </div>
+        </DialogHeader>
+
+        <div className="space-y-4 py-1 text-xs">
+          {/* 4-Card Summary Strip */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <div className="p-2.5 rounded-lg border bg-muted/20">
+              <div className="text-[10px] uppercase text-muted-foreground font-semibold">Earned Base Gross</div>
+              <div className="text-sm font-bold font-mono mt-0.5">{money(sum.earnedBaseEarnings)}</div>
+              <div className="text-[10px] text-muted-foreground">Full rate: {money(sum.actualBaseEarnings)}</div>
+            </div>
+            <div className="p-2.5 rounded-lg border bg-amber-500/5 border-amber-500/20">
+              <div className="text-[10px] uppercase text-amber-700 dark:text-amber-300 font-semibold">Unpaid / LOP Reduction</div>
+              <div className="text-sm font-bold font-mono text-amber-700 dark:text-amber-300 mt-0.5">
+                {money(sum.lopProrationLoss)}
+              </div>
+              <div className="text-[10px] text-muted-foreground">{att.unpaidDays ?? 0} unpaid day(s)</div>
+            </div>
+            <div className="p-2.5 rounded-lg border bg-emerald-500/5 border-emerald-500/20">
+              <div className="text-[10px] uppercase text-emerald-700 dark:text-emerald-300 font-semibold">Additions</div>
+              <div className="text-sm font-bold font-mono text-emerald-700 dark:text-emerald-300 mt-0.5">
+                +{money(sum.totalAdditions)}
+              </div>
+              <div className="text-[10px] text-muted-foreground">{(bd.additions || []).length} item(s)</div>
+            </div>
+            <div className="p-2.5 rounded-lg border bg-rose-500/5 border-rose-500/20">
+              <div className="text-[10px] uppercase text-rose-700 dark:text-rose-300 font-semibold">Total Deductions</div>
+              <div className="text-sm font-bold font-mono text-rose-700 dark:text-rose-300 mt-0.5">
+                -{money(sum.totalDeductions)}
+              </div>
+              <div className="text-[10px] text-muted-foreground">
+                Gross Earned: {money(sum.grossEarnings)}
+              </div>
+            </div>
+          </div>
+
+          {/* 1. Attendance & Day Calculation */}
+          <div className="rounded-lg border p-3.5 bg-muted/10 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h4 className="font-semibold text-sm flex items-center gap-1.5">
+                <CalendarRange className="h-4 w-4 text-primary" />
+                1. Attendance &amp; Payable Days Calculation
+              </h4>
+              <Badge variant="secondary" className="font-mono">
+                Payable: {att.payableDays ?? 0} / {att.workingDays ?? 0} days (
+                {att.workingDays ? `${Math.round(((att.payableDays || 0) / att.workingDays) * 10000) / 100}%` : "0%"})
+              </Badge>
+            </div>
+            <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 text-center">
+              <div className="p-2 rounded bg-background border">
+                <div className="text-[10px] text-muted-foreground">Working Days</div>
+                <div className="font-bold font-mono">{att.workingDays ?? 0}</div>
+              </div>
+              <div className="p-2 rounded bg-background border">
+                <div className="text-[10px] text-muted-foreground">Worked Days</div>
+                <div className="font-bold font-mono text-primary">{att.workedDays ?? 0}</div>
+              </div>
+              <div className="p-2 rounded bg-background border">
+                <div className="text-[10px] text-muted-foreground">Offs &amp; Holidays</div>
+                <div className="font-bold font-mono">{att.offAndHolidays ?? 0}</div>
+              </div>
+              <div className="p-2 rounded bg-background border">
+                <div className="text-[10px] text-muted-foreground">Paid Leaves</div>
+                <div className="font-bold font-mono">{att.paidLeaves ?? 0}</div>
+              </div>
+              <div className="p-2 rounded bg-background border">
+                <div className="text-[10px] text-muted-foreground">Half / Late Pen.</div>
+                <div className="font-bold font-mono text-amber-600">
+                  {att.halfDays ?? 0} / {att.latePenaltyDays ?? 0}
+                </div>
+              </div>
+              <div className="p-2 rounded bg-background border">
+                <div className="text-[10px] text-muted-foreground">LOP / Unpaid</div>
+                <div className="font-bold font-mono text-rose-600">
+                  {att.lopDays ?? 0} / {att.unpaidDays ?? 0}
+                </div>
+              </div>
+            </div>
+            {(att.reasons || []).length > 0 && (
+              <ul className="space-y-1 text-[11px] text-muted-foreground list-disc pl-5">
+                {att.reasons.map((r: string, i: number) => (
+                  <li key={i}>{r}</li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          {/* 2. Base Salary Components (Actual vs Earned) */}
+          <div className="rounded-lg border overflow-hidden">
+            <div className="bg-muted/40 px-3.5 py-2 border-b font-semibold text-sm flex items-center justify-between">
+              <span>2. Salary Structure Components (Full vs Earned)</span>
+              <span className="text-xs font-mono text-muted-foreground">
+                Earned: {money(sum.earnedBaseEarnings)}
+              </span>
+            </div>
+            {(bd.baseEarnings || []).length === 0 ? (
+              <div className="p-3 text-muted-foreground text-center">No salary structure base components recorded.</div>
+            ) : (
+              <table className="w-full text-left border-collapse text-xs">
+                <thead className="bg-muted/20 text-[10px] uppercase text-muted-foreground border-b">
+                  <tr>
+                    <th className="px-3 py-1.5">Component</th>
+                    <th className="px-3 py-1.5 text-right">Monthly Rate</th>
+                    <th className="px-3 py-1.5 text-right">Earned</th>
+                    <th className="px-3 py-1.5 text-right">Variance</th>
+                    <th className="px-3 py-1.5">Calculation Reason</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {bd.baseEarnings.map((row: any, i: number) => (
+                    <tr key={i} className="border-b last:border-b-0">
+                      <td className="px-3 py-2 font-medium">{row.name}</td>
+                      <td className="px-3 py-2 text-right font-mono">{money(row.actualAmount)}</td>
+                      <td className="px-3 py-2 text-right font-mono font-semibold">{money(row.earnedAmount)}</td>
+                      <td className={`px-3 py-2 text-right font-mono ${Number(row.difference || 0) < 0 ? "text-amber-600" : "text-muted-foreground"}`}>
+                        {Number(row.difference || 0) === 0 ? "—" : money(row.difference)}
+                      </td>
+                      <td className="px-3 py-2 text-[11px] text-muted-foreground">{row.reason}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+
+          {/* 3. Additions */}
+          <div className="rounded-lg border overflow-hidden">
+            <div className="bg-emerald-500/10 px-3.5 py-2 border-b font-semibold text-sm text-emerald-800 dark:text-emerald-200 flex items-center justify-between">
+              <span>3. Added Amounts &amp; Reasons</span>
+              <span className="font-mono">+{money(sum.totalAdditions)}</span>
+            </div>
+            {(bd.additions || []).length === 0 ? (
+              <div className="p-3 text-muted-foreground text-center">No extra additions (OT, bonus, reimbursements, or arrears) in this cycle.</div>
+            ) : (
+              <div className="divide-y">
+                {bd.additions.map((a: any, i: number) => (
+                  <div key={i} className="px-3.5 py-2.5 flex items-start justify-between gap-4">
+                    <div>
+                      <div className="font-semibold text-foreground">{a.name}</div>
+                      <div className="text-[11px] text-muted-foreground mt-0.5">{a.reason}</div>
+                    </div>
+                    <div className="font-mono font-bold text-emerald-700 dark:text-emerald-300 shrink-0">
+                      +{money(a.amount)}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* 4. Deductions & Reductions */}
+          <div className="rounded-lg border overflow-hidden">
+            <div className="bg-rose-500/10 px-3.5 py-2 border-b font-semibold text-sm text-rose-800 dark:text-rose-200 flex items-center justify-between">
+              <span>4. Deductions &amp; Exact Reasons</span>
+              <span className="font-mono">-{money(sum.totalDeductions)}</span>
+            </div>
+            {(bd.deductions || []).length === 0 ? (
+              <div className="p-3 text-muted-foreground text-center">No deductions or proration reductions applied in this cycle.</div>
+            ) : (
+              <div className="divide-y">
+                {bd.deductions.map((d: any, i: number) => (
+                  <div key={i} className="px-3.5 py-2.5 flex items-start justify-between gap-4">
+                    <div>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-semibold text-foreground">{d.name}</span>
+                        {d.category && (
+                          <Badge variant="outline" className="text-[10px] py-0">
+                            {d.category}
+                          </Badge>
+                        )}
+                      </div>
+                      <div className="text-[11px] text-muted-foreground mt-0.5">{d.reason}</div>
+                    </div>
+                    <div
+                      className={`font-mono font-bold shrink-0 ${
+                        d.isProrationLoss
+                          ? "text-amber-700 dark:text-amber-300"
+                          : "text-rose-600 dark:text-rose-400"
+                      }`}
+                    >
+                      {d.isProrationLoss ? `(${money(d.amount)})` : `-${money(d.amount)}`}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* 5. Statutory / Policy / Exemption Notes */}
+          {(bd.notes || []).length > 0 && (
+            <div className="rounded-lg border bg-muted/20 p-3 space-y-1">
+              <div className="font-semibold text-xs text-foreground flex items-center gap-1.5">
+                <Info className="h-3.5 w-3.5 text-primary" />
+                Additional Payroll Engine Notes &amp; Exemptions
+              </div>
+              <ul className="space-y-1 text-[11px] text-muted-foreground list-disc pl-5">
+                {bd.notes.map((n: string, i: number) => (
+                  <li key={i}>{n}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {/* Final Net Equation */}
+          <div className="rounded-lg border bg-slate-50 dark:bg-slate-900/50 p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-medium text-muted-foreground">
+              Gross Earned ({money(sum.grossEarnings)}) &minus; Total Deductions ({money(sum.totalDeductions)}) =
+            </span>
+            <span className="font-bold font-mono text-sm text-emerald-700 dark:text-emerald-300">
+              Net Pay {money(sum.netPay)}
+            </span>
+          </div>
+        </div>
+
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            Close
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function MissingPayrollConfigModal({
   isOpen,
   onClose,
@@ -729,6 +1184,7 @@ function OneClickPanel({
   const [arrearsLogs, setArrearsLogs] = useState<string[]>([]);
   const [missingEmployees, setMissingEmployees] = useState<MissingEmployeeItem[]>([]);
   const [isMissingModalOpen, setIsMissingModalOpen] = useState(false);
+  const [breakdownEmp, setBreakdownEmp] = useState<any | null>(null);
 
   const [runToDelete, setRunToDelete] = useState<any | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -1541,12 +1997,24 @@ function OneClickPanel({
                                     </div>
                                   ) : col.id === "name" ? (
                                     <div className="flex flex-col gap-1">
-                                      <span className="font-medium">
-                                        {emp.name ||
-                                          (emp.firstName
-                                            ? `${emp.firstName} ${emp.lastName}`
-                                            : "—")}
-                                      </span>
+                                      <div className="flex items-center justify-between gap-2">
+                                        <span className="font-medium">
+                                          {emp.name ||
+                                            (emp.firstName
+                                              ? `${emp.firstName} ${emp.lastName}`
+                                              : "—")}
+                                        </span>
+                                        <Button
+                                          type="button"
+                                          variant="ghost"
+                                          size="icon"
+                                          className="h-6 w-6 shrink-0 text-muted-foreground hover:text-primary hover:bg-primary/10"
+                                          title="View Full Salary Calculation & Deduction Reasons"
+                                          onClick={() => setBreakdownEmp(emp)}
+                                        >
+                                          <Eye className="h-3.5 w-3.5" />
+                                        </Button>
+                                      </div>
                                       {emp.missingFields && emp.missingFields.length > 0 && (
                                         <div className="flex flex-wrap gap-1 mt-0.5">
                                           {emp.missingFields.map((f: string) => (
@@ -1743,6 +2211,14 @@ function OneClickPanel({
             isOpen={isMissingModalOpen}
             onClose={() => setIsMissingModalOpen(false)}
             missingEmployees={missingEmployees}
+          />
+          <SalaryBreakdownModal
+            emp={breakdownEmp}
+            isOpen={!!breakdownEmp}
+            onClose={() => setBreakdownEmp(null)}
+            periodLabel={useCustomRange && periodStart && periodEnd ? `${periodStart} → ${periodEnd}` : period}
+            isLiveEdited={Boolean(breakdownEmp && overrides[breakdownEmp.id])}
+            canViewConfidential={Boolean(canViewConfidential)}
           />
           <Dialog open={!!runToDelete} onOpenChange={(open) => !open && setRunToDelete(null)}>
             <DialogContent className="sm:max-w-md">
